@@ -743,6 +743,954 @@
         aiTestStatus: document.getElementById("aiTestStatus"),
         testAiKeyBtn: document.getElementById("testAiKeyBtn"),
         saveAiKeyBtn: document.getElementById("saveAiKeyBtn"),
+        clearAiKeyBtn: document.getElementById("clearAiKeyBtn"),
+        aiBadgeText: document.getElementById("aiBadgeText"),
+        taskForm: document.getElementById("taskForm"),
+        taskInput: document.getElementById("taskInput"),
+        taskList: document.getElementById("taskList"),
+        taskCount: document.getElementById("taskCount"),
+        clearDoneTasksBtn: document.getElementById("clearDoneTasksBtn"),
+        noteForm: document.getElementById("noteForm"),
+        noteInput: document.getElementById("noteInput"),
+        noteList: document.getElementById("noteList"),
+        noteCount: document.getElementById("noteCount"),
+        budgetBalance: document.getElementById("budgetBalance"),
+        budgetIncomeSum: document.getElementById("budgetIncomeSum"),
+        budgetExpenseSum: document.getElementById("budgetExpenseSum"),
+        budgetForm: document.getElementById("budgetForm"),
+        budgetLabel: document.getElementById("budgetLabel"),
+        budgetAmount: document.getElementById("budgetAmount"),
+        budgetType: document.getElementById("budgetType"),
+        budgetList: document.getElementById("budgetList"),
+        clearBudgetBtn: document.getElementById("clearBudgetBtn"),
+        kdvInput: document.getElementById("kdvInput"),
+        kdvCalcBtn: document.getElementById("kdvCalcBtn"),
+        kdvResult: document.getElementById("kdvResult"),
+        bmiHeight: document.getElementById("bmiHeight"),
+        bmiWeight: document.getElementById("bmiWeight"),
+        bmiCalcBtn: document.getElementById("bmiCalcBtn"),
+        bmiResult: document.getElementById("bmiResult"),
+        breathOrb: document.getElementById("breathOrb"),
+        breathText: document.getElementById("breathText"),
+        breathToggleBtn: document.getElementById("breathToggleBtn"),
+        convVal: document.getElementById("convVal"),
+        convType: document.getElementById("convType"),
+        convBtn: document.getElementById("convBtn"),
+        convResult: document.getElementById("convResult"),
+        pwdLenRange: document.getElementById("pwdLenRange"),
+        pwdLenLabel: document.getElementById("pwdLenLabel"),
+        pwdOutput: document.getElementById("pwdOutput"),
+        pwdCopyBtn: document.getElementById("pwdCopyBtn"),
+        pwdGenBtn: document.getElementById("pwdGenBtn"),
+        decisionInput: document.getElementById("decisionInput"),
+        decisionBtn: document.getElementById("decisionBtn"),
+        decisionResult: document.getElementById("decisionResult"),
+        toastContainer: document.getElementById("toastContainer")
+      };
+
+      // Helpers
+      function makeId() {
+        try {
+          if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+        } catch (e) {}
+        return String(Date.now()) + "-" + Math.random().toString(36).slice(2, 8);
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, (m) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        })[m]);
+      }
+
+      function parseTrNumber(raw) {
+        if (typeof raw === "number") return Number.isFinite(raw) ? raw : NaN;
+        let s = String(raw || "").trim().replace(/\s+/g, "");
+        if (!s) return NaN;
+        const hasComma = s.includes(",");
+        const hasDot = s.includes(".");
+        if (hasComma && hasDot) {
+          if (s.lastIndexOf(",") > s.lastIndexOf(".")) {
+            s = s.replace(/\./g, "").replace(",", ".");
+          } else {
+            s = s.replace(/,/g, "");
+          }
+        } else if (hasComma) {
+          s = s.replace(",", ".");
+        } else if (hasDot && /^\d{1,3}(\.\d{3})+$/.test(s)) {
+          s = s.replace(/\./g, "");
+        }
+        const n = Number(s);
+        return Number.isFinite(n) ? n : NaN;
+      }
+
+      function fmtCurrency(n) {
+        return n.toLocaleString("tr-TR", { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + " ₺";
+      }
+
+      function loadStorage(key, fallback, requireArray = false) {
+        try {
+          const raw = localStorage.getItem(key);
+          if (!raw) return fallback;
+          const parsed = JSON.parse(raw);
+          if (requireArray && !Array.isArray(parsed)) return fallback;
+          return parsed;
+        } catch (e) {
+          return fallback;
+        }
+      }
+
+      function saveStorage(key, value) {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch (e) {}
+      }
+
+      function loadApiKey() {
+        try {
+          const ses = sessionStorage.getItem(STORAGE_KEYS.apiKey);
+          if (ses) return ses;
+          const loc = localStorage.getItem(STORAGE_KEYS.apiKey);
+          if (loc) return loc;
+        } catch (e) {}
+        return "";
+      }
+
+      function saveApiKey(key, persist) {
+        try {
+          sessionStorage.removeItem(STORAGE_KEYS.apiKey);
+          localStorage.removeItem(STORAGE_KEYS.apiKey);
+          localStorage.setItem(STORAGE_KEYS.persistKey, JSON.stringify(Boolean(persist)));
+          if (!key) return;
+          if (persist) localStorage.setItem(STORAGE_KEYS.apiKey, key);
+          else sessionStorage.setItem(STORAGE_KEYS.apiKey, key);
+        } catch (e) {}
+      }
+
+      function copyText(text) {
+        if (!text) { showToast("Kopyalanacak metin yok."); return; }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast("Panoya kopyalandı.")).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      }
+      function fallbackCopy(text) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+          showToast("Panoya kopyalandı.");
+        } catch (e) {
+          showToast("Kopyalama başarısız.");
+        }
+      }
+
+      // Safe Recursive-Descent Math Parser (NO new Function / eval!)
+      function safeEvalMath(expr) {
+        const s = expr.replace(/×/g, "*").replace(/÷/g, "/").replace(/\s+/g, "");
+        if (!/^[0-9+\-*/().%^,]+$/.test(s)) return null;
+        // Convert Turkish decimal comma inside numbers
+        const cleaned = s.replace(/(\d),(\d)/g, "$1.$2");
+        if (cleaned.includes(",")) return null;
+        let i = 0;
+
+        function peek() { return cleaned[i]; }
+        function parseExpr() {
+          let val = parseTerm();
+          while (peek() === "+" || peek() === "-") {
+            const op = cleaned[i++];
+            const rhs = parseTerm();
+            val = op === "+" ? val + rhs : val - rhs;
+          }
+          return val;
+        }
+        function parseTerm() {
+          let val = parsePower();
+          while (peek() === "*" || peek() === "/" || peek() === "%") {
+            const op = cleaned[i++];
+            const rhs = parsePower();
+            if (op === "*") val *= rhs;
+            else if (op === "/") { if (rhs === 0) throw new Error("Div0"); val /= rhs; }
+            else { if (rhs === 0) throw new Error("Mod0"); val %= rhs; }
+          }
+          return val;
+        }
+        function parsePower() {
+          let base = parseUnary();
+          if (peek() === "^") {
+            i++;
+            const exp = parsePower();
+            if (Math.abs(exp) > 1000 || (Math.abs(base) > 1000 && Math.abs(exp) > 20)) {
+              throw new Error("Overflow");
+            }
+            const res = Math.pow(base, exp);
+            if (!Number.isFinite(res)) throw new Error("Overflow");
+            return res;
+          }
+          return base;
+        }
+        function parseUnary() {
+          if (peek() === "+") { i++; return parseUnary(); }
+          if (peek() === "-") { i++; return -parseUnary(); }
+          return parsePrimary();
+        }
+        function parsePrimary() {
+          if (peek() === "(") {
+            i++;
+            const val = parseExpr();
+            if (cleaned[i++] !== ")") throw new Error("Paren");
+            return val;
+          }
+          const start = i;
+          while (/[0-9.]/.test(peek() || "")) i++;
+          if (i === start) throw new Error("Token");
+          const num = Number(cleaned.slice(start, i));
+          if (!Number.isFinite(num)) throw new Error("NaN");
+          return num;
+        }
+
+        try {
+          const val = parseExpr();
+          if (i !== cleaned.length || !Number.isFinite(val)) return null;
+          return val;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      // Hologram Geometry
+      const SPHERE_NODES = [];
+      const NODE_COUNT = 96;
+      const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+      for (let i = 0; i < NODE_COUNT; i++) {
+        const y = 1 - (i / (NODE_COUNT - 1)) * 2;
+        const radius = Math.sqrt(1 - y * y);
+        const theta = goldenAngle * i;
+        SPHERE_NODES.push({
+          x: Math.cos(theta) * radius,
+          y: y,
+          z: Math.sin(theta) * radius,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+
+      const HOLO_PARTICLES = Array.from({ length: 38 }, () => ({
+        angle: Math.random() * Math.PI * 2,
+        dist: 1.15 + Math.random() * 0.52,
+        y: (Math.random() - 0.5) * 1.4,
+        speed: 0.25 + Math.random() * 0.55,
+        size: 1 + Math.random() * 1.8
+      }));
+
+      const MATRIX_COLS = Array.from({ length: 34 }, (_, idx) => {
+        const len = 5 + Math.floor(Math.random() * 8);
+        return {
+          xNorm: (idx + 0.5) / 34,
+          y: Math.random(),
+          speed: 0.16 + Math.random() * 0.26,
+          len,
+          chars: Array.from({ length: len }, () => (Math.random() > 0.5 ? "1" : "0"))
+        };
+      });
+
+      function hexToRgba(hex, alpha) {
+        const h = hex.replace("#", "");
+        if (h.length !== 6) return `rgba(56, 189, 248, ${alpha})`;
+        const r = parseInt(h.slice(0, 2), 16);
+        const g = parseInt(h.slice(2, 4), 16);
+        const b = parseInt(h.slice(4, 6), 16);
+        return `rgba(${r},${g}, ${b},${alpha})`;
+      }
+
+      function stepSimulation(dt) {
+        const speedMult = reducedMotion ? 0.2 : 1;
+        state.holoTime += dt * speedMult;
+        const energy = state.listening ? 1.55 : state.speaking ? 1.35 : 1;
+        MATRIX_COLS.forEach((col) => {
+          col.y += col.speed * dt * energy * speedMult;
+          if (col.y > 1.35) col.y = -0.2;
+        });
+        state.matrixMutateAccum += dt;
+        if (state.matrixMutateAccum >= 0.11) {
+          state.matrixMutateAccum = 0;
+          MATRIX_COLS.forEach((col) => {
+            if (Math.random() < 0.35) {
+              const k = Math.floor(Math.random() * col.chars.length);
+              col.chars[k] = col.chars[k] === "1" ? "0" : "1";
+            }
+          });
+        }
+      }
+
+      function drawHologramToCanvas(canvas, isModal) {
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const tw = Math.round(rect.width * dpr);
+        const th = Math.round(rect.height * dpr);
+        if (canvas.width !== tw || canvas.height !== th) {
+          canvas.width = tw;
+          canvas.height = th;
+        }
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const w = rect.width, h = rect.height;
+        const cx = w / 2, cy = h / 2;
+        const primary = state.hudPrimary;
+        const t = state.holoTime;
+        const energy = state.listening ? 1.55 : state.speaking ? 1.35 : 1;
+        const baseR = Math.min(w, h) * (isModal ? 0.32 : 0.34);
+
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.save();
+        ctx.strokeStyle = hexToRgba(primary, 0.15);
+        ctx.lineWidth = 1;
+        [1.18, 1.38, 1.58].forEach((mult, idx) => {
+          ctx.beginPath();
+          if (idx === 1) ctx.setLineDash([5, 7]);
+          else ctx.setLineDash([]);
+          ctx.arc(cx, cy, baseR * mult, t * (idx % 2 === 0 ? 0.15 : -0.18), t * (idx % 2 === 0 ? 0.15 : -0.18) + Math.PI * 1.65);
+          ctx.stroke();
+        });
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        if (state.holoMode === "sphere") {
+          const rotY = t * 0.42 * energy + state.pointerX * 0.9;
+          const rotX = Math.sin(t * 0.25) * 0.22 + state.pointerY * 0.65;
+          const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+          const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+
+          const corePulse = 1 + Math.sin(t * 3.2 * energy) * (state.speaking ? 0.18 : 0.08);
+          const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, baseR * 0.95 * corePulse);
+          grad.addColorStop(0, "rgba(255,255,255,0.88)");
+          grad.addColorStop(0.22, hexToRgba(primary, 0.72));
+          grad.addColorStop(0.55, hexToRgba(primary, 0.18));
+          grad.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, baseR * 0.95 * corePulse, 0, Math.PI * 2);
+          ctx.fill();
+
+          const bars = 48;
+          ctx.lineWidth = isModal ? 2.4 : 1.8;
+          for (let i = 0; i < bars; i++) {
+            const ang = (i / bars) * Math.PI * 2 + t * 0.35;
+            const wave = Math.abs(Math.sin(t * (state.speaking ? 9 : state.listening ? 6 : 2.1) + i * 0.55));
+            const len = (state.speaking ? 18 : state.listening ? 14 : 6) * wave + 3;
+            const r1 = baseR * 1.07;
+            const r2 = r1 + len * (isModal ? 1.3 : 1);
+            ctx.strokeStyle = hexToRgba(primary, 0.32 + wave * 0.58);
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+            ctx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2);
+            ctx.stroke();
+          }
+
+          const projected = SPHERE_NODES.map((n) => {
+            const breath = 1 + Math.sin(t * 2.2 + n.phase) * (state.speaking ? 0.08 : 0.03);
+            const x = n.x * breath, y = n.y * breath, z = n.z * breath;
+            const x1 = x * cosY - z * sinY;
+            const z1 = x * sinY + z * cosY;
+            const y2 = y * cosX - z1 * sinX;
+            const z2 = y * sinX + z1 * cosX;
+            const p = 2.6 / (2.6 - z2);
+            return { sx: cx + x1 * baseR * p, sy: cy + y2 * baseR * p, z: z2, alpha: Math.max(0.18, (z2 + 1.2) / 2.2) };
+          });
+
+          ctx.lineWidth = 0.8;
+          const maxDist = baseR * 0.48;
+          const maxDistSq = maxDist * maxDist;
+          for (let i = 0; i < projected.length; i++) {
+            const a = projected[i];
+            if (a.z < -0.25) continue;
+            for (let j = i + 1; j < projected.length; j++) {
+              const b = projected[j];
+              if (b.z < -0.25) continue;
+              const dx = a.sx - b.sx;
+              const dy = a.sy - b.sy;
+              const dSq = dx * dx + dy * dy;
+              if (dSq < maxDistSq) {
+                const ratio = 1 - Math.sqrt(dSq) / maxDist;
+                ctx.strokeStyle = hexToRgba(primary, ratio * 0.38 * Math.min(a.alpha, b.alpha));
+                ctx.beginPath();
+                ctx.moveTo(a.sx, a.sy);
+                ctx.lineTo(b.sx, b.sy);
+                ctx.stroke();
+              }
+            }
+          }
+
+          for (let rIdx = 0; rIdx < 2; rIdx++) {
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(rIdx === 0 ? 0.42 + state.pointerX * 0.25 : -0.58 + state.pointerY * 0.2);
+            ctx.scale(1, 0.32);
+            ctx.strokeStyle = hexToRgba(primary, rIdx === 0 ? 0.55 : 0.35);
+            ctx.lineWidth = rIdx === 0 ? 1.5 : 1;
+            ctx.beginPath();
+            ctx.arc(0, 0, baseR * (rIdx === 0 ? 1.26 : 1.42), 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          projected.sort((a, b) => a.z - b.z).forEach((p) => {
+            const r = (1.3 + (p.z + 1) * 1.15) * (isModal ? 1.2 : 1);
+            ctx.fillStyle = p.z > 0.65 ? "#ffffff" : hexToRgba(primary, p.alpha);
+            ctx.beginPath();
+            ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          HOLO_PARTICLES.forEach((pt) => {
+            const ang = pt.angle + t * pt.speed * 0.45;
+            const px = cx + Math.cos(ang) * baseR * pt.dist;
+            const py = cy + pt.y * baseR * 0.72 + Math.sin(ang * 2) * 8;
+            ctx.fillStyle = hexToRgba(primary, 0.25 + 0.55 * (Math.sin(ang) * 0.5 + 0.5));
+            ctx.beginPath();
+            ctx.arc(px, py, pt.size, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        } else if (state.holoMode === "wave") {
+          for (let l = 0; l < 5; l++) {
+            ctx.beginPath();
+            const amp = baseR * (0.28 + l * 0.1) * (state.speaking ? 1.35 : state.listening ? 1.2 : 0.85);
+            const freq = 2.6 + l * 0.9;
+            const phase = t * (2.2 + l * 0.65) * energy + l * 0.8;
+            for (let x = 0; x <= w; x += 4) {
+              const norm = (x / w) * 2 - 1;
+              const env = Math.max(0, 1 - norm * norm);
+              const y = cy + Math.sin(norm * freq * Math.PI + phase) * amp * env + Math.cos(norm * 8 - phase * 0.7) * (amp * 0.18 * env);
+              if (x === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.strokeStyle = hexToRgba(primary, 0.25 + (l === 2 ? 0.68 : 0.35 - l * 0.04));
+            ctx.lineWidth = l === 2 ? 2.6 : 1.4;
+            ctx.stroke();
+          }
+          ctx.fillStyle = "#ffffff";
+          ctx.font = `700 ${isModal ? 22 : 14}px ui-monospace, monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("JARVIS", cx, cy); } else { ctx.font = `${isModal ? 13 : 10}px ui-monospace, monospace`;
+          ctx.textAlign = "center";
+          MATRIX_COLS.forEach((col) => {
+            const px = col.xNorm * w;
+            for (let k = 0; k < col.len; k++) {
+              const py = (col.y * h) - k * (isModal ? 16 : 12);
+              if (py < -10 || py > h + 10) continue;
+              ctx.fillStyle = k === 0 ? "#ffffff" : hexToRgba(primary, (1 - k / col.len) * 0.85);
+              ctx.fillText(col.chars[k], px, py);
+            }
+          });
+          ctx.strokeStyle = hexToRgba(primary, 0.75);
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, baseR * 0.62, t * 0.8, t * 0.8 + Math.PI * 1.4);
+          ctx.stroke();
+          ctx.fillStyle = "rgba(2, 7, 18, 0.72)";
+          ctx.beginPath();
+          ctx.arc(cx, cy, baseR * 0.54, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = primary;
+          ctx.font = `700 ${isModal ? 24 : 15}px ui-monospace, monospace`; ctx.textBaseline = "middle"; ctx.fillText("JARVIS", cx, cy - 6); ctx.fillStyle = "#bae6fd"; ctx.font = `${isModal ? 11 : 9}px ui-monospace, monospace`;
+          ctx.fillText("MATRİS AKTİF", cx, cy + 14);
+        }
+
+        if (!reducedMotion) {
+          const scanY = ((t * 48) % (h + 40)) - 20;
+          const scanGrad = ctx.createLinearGradient(0, scanY - 14, 0, scanY + 14);
+          scanGrad.addColorStop(0, "rgba(0,0,0,0)");
+          scanGrad.addColorStop(0.5, hexToRgba(primary, 0.14));
+          scanGrad.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = scanGrad;
+          ctx.fillRect(0, scanY - 14, w, 28);
+        }
+      }
+
+      let rafId = null;
+      function animateHologram(now) {
+        if (document.hidden) { rafId = null; return; }
+        const dt = state.lastFrameTime ? Math.min((now - state.lastFrameTime) / 1000, 0.05) : 0.016;
+        state.lastFrameTime = now;
+        stepSimulation(dt);
+        if (state.modalOpen) {
+          drawHologramToCanvas(els.holoModalCanvas, true);
+        } else {
+          drawHologramToCanvas(els.holoCanvas, false);
+        }
+        rafId = requestAnimationFrame(animateHologram);
+      }
+      function startLoop() {
+        if (rafId || document.hidden) return;
+        state.lastFrameTime = 0;
+        rafId = requestAnimationFrame(animateHologram);
+      }
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        } else {
+          startLoop();
+        }
+      });
+
+      function resetPointerTilt() {
+        state.pointerX = 0;
+        state.pointerY = 0;
+        els.holoAngleReadout.textContent = "X: 0.0° Y: 0.0°";
+      }
+
+      function updatePointerTilt(e, el) {
+        const rect = el.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const pt = e.touches && e.touches[0] ? e.touches[0] : e;
+        state.pointerX = Math.max(-1, Math.min(1, (pt.clientX - cx) / (rect.width / 2)));
+        state.pointerY = Math.max(-1, Math.min(1, (pt.clientY - cy) / (rect.height / 2)));
+        els.holoAngleReadout.textContent = `X: ${(state.pointerY * 25).toFixed(1)}° Y:${(state.pointerX * 35).toFixed(1)}°`;
+      }
+
+      function setHoloMode(mode) {
+        if (!["sphere", "wave", "matrix"].includes(mode)) return;
+        state.holoMode = mode;
+        saveStorage(STORAGE_KEYS.holoMode, mode);
+        document.querySelectorAll(".holo-mode-btn").forEach((btn) => {
+          const active = btn.getAttribute("data-holo-mode") === mode;
+          btn.classList.toggle("hud-btn-solid", active);
+          btn.classList.toggle("hud-btn", !active);
+        });
+        els.holoMetrics.textContent =
+          mode === "sphere" ? "DÜĞÜM: 96 • SENAPS: AKTİF" :
+          mode === "wave" ? "FREKANS: 5 KATMAN • SES: CANLI" :
+          "VERİ AKIŞI: 34 SÜTUN • ŞİFRELİ";
+        playTone(mode === "sphere" ? 740 : mode === "wave" ? 880 : 620, 0.08, "sine", 0.045);
+      }
+
+      // SFX
+      let audioCtx = null;
+      function getAudioCtx() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+        return audioCtx;
+      }
+      function playTone(freq, duration = 0.08, type = "sine", volume = 0.05) {
+        if (!state.sfx) return;
+        try {
+          const ctx = getAudioCtx();
+          if (!ctx) return;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, ctx.currentTime);
+          gain.gain.setValueAtTime(volume, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(); osc.stop(ctx.currentTime + duration);
+        } catch (e) {}
+      }
+      function playPing() {
+        playTone(880, 0.07, "sine", 0.04);
+        setTimeout(() => playTone(1320, 0.09, "sine", 0.03), 55);
+      }
+      function playAlarm() {
+        for (let i = 0; i < 3; i++) setTimeout(() => playTone(980, 0.16, "triangle", 0.08), i * 240);
+      }
+
+      function showToast(text) {
+        const el = document.createElement("div");
+        el.className = "toast-anim px-3.5 py-2 rounded-xl border border-[var(--hud-border)] bg-slate-950/95 text-xs font-mono-hud hud-accent-text shadow-lg";
+        el.textContent = text;
+        els.toastContainer.appendChild(el);
+        setTimeout(() => el.remove(), 3000);
+      }
+
+      function syncStatusLabel() {
+        const label = state.listening ? (state.handsFree ? "CANLI • DİNLİYOR..." : "JARVIS DİNLİYOR...") :
+                      state.busy ? "JARVIS İŞLİYOR..." :
+                      state.speaking ? "JARVIS KONUŞUYOR..." :
+                      state.handsFree ? "CANLI • HAZIR" : "JARVIS HAZIR";
+        els.statusText.textContent = label;
+        els.modalStatusText.textContent = label;
+      }
+
+      // Speech Synthesis (picks Turkish voice + avoids Chrome cancel-drop bug)
+      function pickTurkishVoice() {
+        try {
+          const voices = window.speechSynthesis.getVoices() || [];
+          return voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("tr")) || null;
+        } catch (e) { return null; }
+      }
+      let speakTimer = null;
+      function speak(text) {
+        if (!state.voiceOut || !("speechSynthesis" in window)) return;
+        try {
+          clearTimeout(speakTimer);
+          window.speechSynthesis.cancel();
+          speakTimer = setTimeout(() => {
+            const utter = new SpeechSynthesisUtterance(text.replace(/[*_`#📚]/g, ""));
+            utter.lang = "tr-TR";
+            const trVoice = pickTurkishVoice();
+            if (trVoice) utter.voice = trVoice;
+            utter.rate = 1.02;
+            utter.pitch = 0.96;
+            utter.onstart = () => { state.speaking = true; syncStatusLabel(); };
+            utter.onend = () => {
+              state.speaking = false;
+              syncStatusLabel();
+              if (state.handsFree && !state.busy) {
+                setTimeout(() => { if (state.handsFree && !state.listening && !state.speaking) startListeningSafe(); }, 250);
+              }
+            };
+            utter.onerror = () => {
+              state.speaking = false;
+              syncStatusLabel();
+              if (state.handsFree && !state.busy) {
+                setTimeout(() => { if (state.handsFree && !state.listening && !state.speaking) startListeningSafe(); }, 400);
+              }
+            };
+            window.speechSynthesis.speak(utter);
+          }, 80);
+        } catch (e) {}
+      }
+
+      // Chat
+      function addMessage(sender, text, linkObj) {
+        const time = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+        const safeLink = linkObj && /^https:\/\//.test(linkObj.url) ? linkObj : null;
+        state.messages.push({ id: makeId(), sender, text, time, link: safeLink });
+        if (state.messages.length > MAX_MESSAGES) {
+          state.messages = state.messages.slice(-MAX_MESSAGES);
+        }
+        renderChat();
+        if (sender === "jarvis") {
+          const shortText = text.length > 130 ? text.slice(0, 127) + "..." : text;
+          els.jarvisHeadline.textContent = shortText;
+          els.modalCaption.textContent = shortText;
+          playPing();
+          speak(text);
+        }
+      }
+
+      function renderChat() {
+        const itemsHtml = state.messages.map((m) => {
+          const isUser = m.sender === "user";
+          return `
+            <div class="flex ${isUser ? "justify-end" : "justify-start"}">
+              <div class="max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed border ${
+                isUser
+                  ? "bg-slate-800/85 border-white/15 text-slate-100 rounded-br-sm"
+                  : "bg-[color-mix(in_srgb,var(--hud-primary)_11%,transparent)] border-[var(--hud-border)] text-slate-100 rounded-bl-sm"
+              }">
+                <div class="flex items-center gap-2 mb-0.5 text-[10px] font-mono-hud ${isUser ? "text-slate-400 justify-end" : "hud-text"}">
+                  <span>${isUser ? "SİZ" : "JARVIS"}</span>
+                  <span class="opacity-70">${m.time}</span>
+                </div>
+                <div class="whitespace-pre-line break-words">${escapeHtml(m.text)}</div>
+                ${m.link ? `<a href="${escapeHtml(m.link.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 mt-2 px-3 py-1.5 rounded-lg hud-btn text-xs font-mono-hud">${escapeHtml(m.link.label)} ↗</a>` : ""}
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        const typingHtml = state.busy ? `
+          <div class="flex justify-start">
+            <div class="rounded-2xl px-3.5 py-2.5 border border-[var(--hud-border)] bg-[color-mix(in_srgb,var(--hud-primary)_8%,transparent)]">
+              <div class="typing-dots"><span></span><span></span><span></span></div>
+            </div>
+          </div>
+        ` : "";
+
+        els.chatLog.innerHTML = itemsHtml + typingHtml;
+        els.msgCount.textContent = `${state.messages.length} mesaj`;
+        els.chatLog.scrollTop = els.chatLog.scrollHeight;
+      }
+
+      // Clock
+      function updateClock() {
+        const now = new Date();
+        els.headerClock.textContent = now.toLocaleTimeString("tr-TR");
+        els.dateDisplay.textContent = now.toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      }
+
+      // Weather
+      const WMO_MAP = {
+        0: ["Açık", "☀️"], 1: ["Çoğunlukla Açık", "🌤️"], 2: ["Parçalı Bulutlu", "⛅"],
+        3: ["Kapalı", "☁️"], 45: ["Sisli", "🌫️"], 48: ["Kırağılı Sis", "🌫️"],
+        51: ["Hafif Çisenti", "🌦️"], 53: ["Çisenti", "🌦️"], 55: ["Yoğun Çisenti", "🌧️"],
+        56: ["Dondurucu Çisenti", "🌧️"], 57: ["Yoğun Dond. Çisenti", "🌧️"],
+        61: ["Hafif Yağmur", "🌧️"], 63: ["Yağmurlu", "🌧️"], 65: ["Şiddetli Yağmur", "⛈️"],
+        66: ["Dondurucu Yağmur", "🌧️"], 67: ["Şiddetli Dond. Yağmur", "⛈️"],
+        71: ["Hafif Kar", "🌨️"], 73: ["Karlı", "❄️"], 75: ["Yoğun Kar", "❄️"], 77: ["Kar Tanesi", "🌨️"],
+        80: ["Hafif Sağanak", "🌦️"], 81: ["Sağanak", "🌧️"], 82: ["Şiddetli Sağanak", "⛈️"],
+        85: ["Kar Sağanağı", "🌨️"], 86: ["Yoğun Kar Sağanağı", "❄️"],
+        95: ["Fırtına", "⛈️"], 96: ["Dolulu Fırtına", "⛈️"], 99: ["Şiddetli Dolulu Fırtına", "⛈️"]
+      };
+
+      async function fetchWeather(cityName) {
+        const targetCity = (cityName || state.weather.city || "Şanlıurfa").trim();
+        els.refreshWeatherBtn.disabled = true;
+        els.weatherDesc.textContent = "Güncelleniyor...";
+        try {
+          let lat = 37.1674, lon = 38.7955, resolvedName = "Şanlıurfa";
+          const lowCity = targetCity.toLocaleLowerCase("tr-TR");
+          if (lowCity !== "şanlıurfa" && lowCity !== "sanliurfa") {
+            const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(targetCity)}&count=1&language=tr`);
+            if (!geoRes.ok) throw new Error("Geo " + geoRes.status);
+            const geoData = await geoRes.json();
+            if (!geoData.results || !geoData.results.length) {
+              els.weatherDesc.textContent = "Şehir bulunamadı";
+              return null;
+            }
+            lat = geoData.results[0].latitude;
+            lon = geoData.results[0].longitude;
+            resolvedName = geoData.results[0].name;
+          }
+          const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&timezone=auto`);
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const data = await res.json();
+          const temp = Math.round(data.current.temperature_2m);
+          const info = WMO_MAP[data.current.weather_code] || ["Bilinmiyor", "🌡️"];
+          state.weather = { city: resolvedName, temp, desc: info[0], icon: info[1] };
+          els.weatherCityLabel.textContent = resolvedName.toLocaleUpperCase("tr-TR");
+          els.weatherTemp.textContent = `${temp}°C`;
+          els.weatherDesc.textContent = info[0];
+          els.weatherIcon.textContent = info[1];
+          return state.weather;
+        } catch (e) {
+          els.weatherTemp.textContent = "--°C";
+          els.weatherDesc.textContent = "Bağlantı yok";
+          els.weatherIcon.textContent = "📡";
+          return null;
+        } finally {
+          els.refreshWeatherBtn.disabled = false;
+        }
+      }
+
+      // Drift-Free Timer
+      function formatTimer(sec) {
+        return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+      }
+      function renderTimer() {
+        els.timerDisplay.textContent = formatTimer(state.timerSeconds);
+        els.timerToggleBtn.textContent = state.timerRunning ? "DURAKLAT" : "BAŞLAT";
+        const pct = state.timerTotal > 0 ? Math.max(0, Math.min(100, ((state.timerTotal - state.timerSeconds) / state.timerTotal) * 100)) : 0;
+        els.timerProgress.style.width = `${pct}%`;
+      }
+      function setTimer(seconds) {
+        clearInterval(state.timerInterval);
+        state.timerRunning = false;
+        const clean = Math.max(0, Math.floor(seconds));
+        state.timerSeconds = clean;
+        state.timerTotal = clean;
+        state.timerEndTime = 0;
+        renderTimer();
+      }
+      function startTimer() {
+        if (state.timerSeconds <= 0) { showToast("Önce bir süre seçin."); return; }
+        clearInterval(state.timerInterval);
+        state.timerRunning = true;
+        state.timerEndTime = Date.now() + state.timerSeconds * 1000;
+        renderTimer();
+        state.timerInterval = setInterval(() => {
+          const remaining = Math.max(0, Math.ceil((state.timerEndTime - Date.now()) / 1000));
+          state.timerSeconds = remaining;
+          if (remaining <= 0) {
+            state.timerRunning = false;
+            clearInterval(state.timerInterval);
+            renderTimer();
+            playAlarm();
+            showToast("⏰ Zamanlayıcı tamamlandı!");
+            addMessage("jarvis", "Efendim, kurduğunuz zamanlayıcı süresi doldu.");
+          } else {
+            renderTimer();
+          }
+        }, 250);
+      }
+      function toggleTimer() {
+        if (state.timerRunning) {
+          state.timerSeconds = Math.max(0, Math.ceil((state.timerEndTime - Date.now()) / 1000));
+          clearInterval(state.timerInterval);
+          state.timerRunning = false;
+          renderTimer();
+        } else {
+          startTimer();
+        }
+      }
+
+      // Tasks & Notes
+      function renderTasks() {
+        const done = state.tasks.filter((t) => t.done).length;
+        els.taskCount.textContent = `${done}/${state.tasks.length}`;
+        if (!state.tasks.length) {
+          els.taskList.innerHTML = `<li class="text-slate-400 text-center py-2.5 font-mono-hud text-[11px]">Görev yok</li>`;
+          return;
+        }
+        els.taskList.innerHTML = state.tasks.map((t) => {
+          const sid = escapeHtml(t.id);
+          return `
+            <li class="flex items-center gap-2 bg-slate-950/60 border border-white/5 rounded-lg px-2.5 py-1.5">
+              <input type="checkbox" data-task-toggle="${sid}" ${t.done ? "checked" : ""} aria-label="Görevi tamamla" class="accent-sky-400 cursor-pointer" />
+              <span class="flex-1 truncate ${t.done ? "line-through text-slate-400" : "text-slate-100"}">${escapeHtml(t.text)}</span>
+              <button type="button" data-task-del="${sid}" class="text-slate-400 hover:text-rose-400 font-bold px-1" aria-label="Görevi sil" title="Sil">×</button>
+            </li>
+          `;
+        }).join("");
+      }
+      function addTask(text) {
+        const clean = text.trim();
+        if (!clean) { showToast("Görev metni boş olamaz."); return false; }
+        state.tasks.unshift({ id: makeId(), text: clean, done: false });
+        saveStorage(STORAGE_KEYS.tasks, state.tasks);
+        renderTasks();
+        playTone(620, 0.05);
+        return true;
+      }
+
+      function renderNotes() {
+        els.noteCount.textContent = `${state.notes.length}`;
+        if (!state.notes.length) {
+          els.noteList.innerHTML = `<li class="text-slate-400 text-center py-2.5 font-mono-hud text-[11px]">Not yok</li>`;
+          return;
+        }
+        els.noteList.innerHTML = state.notes.map((n) => {
+          const sid = escapeHtml(n.id);
+          return `
+            <li class="flex items-start gap-1.5 bg-slate-950/60 border border-white/5 rounded-lg px-2.5 py-1.5">
+              <span class="flex-1 text-slate-100 break-words leading-snug">${escapeHtml(n.text)}</span>
+              <button type="button" data-note-copy="${sid}" class="text-slate-400 hover:text-[var(--hud-primary)] text-[10px] px-1 shrink-0" aria-label="Notu kopyala" title="Kopyala">📋</button>
+              <button type="button" data-note-del="${sid}" class="text-slate-400 hover:text-rose-400 font-bold px-1 shrink-0" aria-label="Notu sil" title="Sil">×</button>
+            </li>
+          `;
+        }).join("");
+      }
+      function addNote(text) {
+        const clean = text.trim();
+        if (!clean) { showToast("Not metni boş olamaz."); return false; }
+        state.notes.unshift({ id: makeId(), text: clean });
+        saveStorage(STORAGE_KEYS.notes, state.notes);
+        renderNotes();
+        playTone(720, 0.05);
+        return true;
+      }
+
+      // Budget
+      function renderBudget() {
+        let income = 0, expense = 0;
+        state.budget.forEach((b) => { if (b.type === "income") income += b.amount; else expense += b.amount; });
+        els.budgetBalance.textContent = fmtCurrency(income - expense);
+        els.budgetIncomeSum.textContent = "+" + fmtCurrency(income);
+        els.budgetExpenseSum.textContent = "-" + fmtCurrency(expense);
+
+        if (!state.budget.length) {
+          els.budgetList.innerHTML = `<li class="text-slate-400 text-center py-2.5 font-mono-hud text-[11px]">Kayıt yok</li>`;
+          return;
+        }
+        els.budgetList.innerHTML = state.budget.map((b) => {
+          const sid = escapeHtml(b.id);
+          return `
+            <li class="flex items-center gap-2 bg-slate-950/60 border border-white/5 rounded-lg px-2.5 py-1.5">
+              <span class="flex-1 truncate text-slate-100">${escapeHtml(b.label)}</span>
+              <span class="font-mono-hud text-[11px] ${b.type === "income" ? "text-emerald-400" : "text-rose-400"}">${b.type === "income" ? "+" : "-"}${fmtCurrency(b.amount)}</span>
+              <button type="button" data-budget-del="${sid}" class="text-slate-400 hover:text-rose-400 font-bold px-1" aria-label="Bütçe kaydını sil" title="Sil">×</button>
+            </li>
+          `;
+        }).join("");
+      }
+      function addBudget(label, rawAmount, type) {
+        const cleanLabel = String(label || "").trim();
+        const val = parseTrNumber(rawAmount);
+        if (!cleanLabel) { showToast("Açıklama boş olamaz."); return false; }
+        if (!Number.isFinite(val) || val <= 0) { showToast("Geçerli bir pozitif tutar girin."); return false; }
+        state.budget.unshift({ id: makeId(), label: cleanLabel, amount: val, type: type === "income" ? "income" : "expense" });
+        saveStorage(STORAGE_KEYS.budget, state.budget);
+        renderBudget();
+        playTone(type === "income" ? 820 : 480, 0.06);
+        return true;
+      }
+
+      // Health
+      function analyzeBmi(hRaw, wRaw) {
+        const h = parseTrNumber(hRaw), w = parseTrNumber(wRaw);
+        if (!Number.isFinite(h) || !Number.isFinite(w) || h <= 0 || w <= 0) return null;
+        const m = h / 100;
+        const bmi = w / (m * m);
+        const cat = bmi < 18.5 ? "Zayıf" : bmi < 25 ? "Normal" : bmi < 30 ? "Fazla Kilolu" : "Obez";
+        return { bmi: bmi.toLocaleString("tr-TR", { maximumFractionDigits: 1 }), cat, waterL: (w * 0.033).toLocaleString("tr-TR", { maximumFractionDigits: 2 }) };
+      }
+
+      function stopBreath() {
+        state.breathRunning = false;
+        clearTimeout(state.breathTimeout);
+        els.breathOrb.style.transform = "scale(1)";
+        els.breathText.textContent = "Hazır";
+        els.breathToggleBtn.textContent = "BAŞLAT";
+      }
+      function runBreathCycle() {
+        if (!state.breathRunning) return;
+        els.breathText.textContent = "Nefes AL (4 sn)";
+        els.breathOrb.style.transform = "scale(1.38)";
+        state.breathTimeout = setTimeout(() => {
+          if (!state.breathRunning) return;
+          els.breathText.textContent = "TUT (7 sn)";
+          state.breathTimeout = setTimeout(() => {
+            if (!state.breathRunning) return;
+            els.breathText.textContent = "Yavaşça VER (8 sn)";
+            els.breathOrb.style.transform = "scale(0.82)";
+            state.breathTimeout = setTimeout(runBreathCycle, 8000);
+          }, 7000);
+        }, 4000);
+      }
+
+      // Converter & Tools
+      function convertUnit(rawVal, type) {
+        const n = parseTrNumber(rawVal);
+        if (!Number.isFinite(n)) return null;
+        const map = {
+          "km-mi": `${(n * 0.621371).toLocaleString("tr-TR", { maximumFractionDigits: 3 })} mil`,
+          "mi-km": `${(n / 0.621371).toLocaleString("tr-TR", { maximumFractionDigits: 3 })} km`,
+          "kg-lb": `${(n * 2.20462).toLocaleString("tr-TR", { maximumFractionDigits: 3 })} lb`,
+          "lb-kg": `${(n / 2.20462).toLocaleString("tr-TR", { maximumFractionDigits: 3 })} kg`,
+          "c-f": `${(n * 9 / 5 + 32).toLocaleString("tr-TR", { maximumFractionDigits: 1 })} °F`,
+          "f-c": `${((n - 32) * 5 / 9).toLocaleString("tr-TR", { maximumFractionDigits: 1 })} °C`
+        };
+        return map[type] || null;
+      }
+
+      const MINI_DICT = {
+        "merhaba": "hello", "günaydın": "good morning", "iyi akşamlar": "good evening", "iyi geceler": "good night",
+        "teşekkür ederim": "thank you", "teşekkürler": "thanks", "lütfen": "please", "evet": "yes", "hayır": "no",
+        "su": "water", "yemek": "food", "yardım": "help", "nasılsın": "how are you", "hello": "merhaba",
+        "thank you": "teşekkür ederim", "thanks": "teşekkürler", "please": "lütfen", "good morning": "günaydın"
+      };
+
+      // CSPRNG Password Generator
+      function generatePassword(len = 16) {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*()-_=+";
+        const size = Math.max(8, Math.min(32, parseInt(len, 10) || 16));
+        let pwd = "";
+        if (window.crypto && crypto.getRandomValues) {
+          const arr = new Uint32Array(size);
+          crypto.getRandomValues(arr);
+          for (let i = 0; i < size; i++) pwd += chars[arr[i] % chars.length];
+        } else {
+          for (let i = 0; i < size; i++) pwd += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return pwd;
+      }
+
+      function splitDecisionOptions(raw) {
+        return String(raw || "").split(/[,/]|\bveya\b/i).map((s) => s.trim()).filter(Boolean);
+      }
+
+      function switchLifeTab(tab) {
+        document.querySelectorAll(".life-tab-pane").forEach((p) => p.classList.add("hidden"));
         const target = document.getElementById(`tab-${tab}`);
         if (target) target.classList.remove("hidden");
         document.querySelectorAll(".life-tab-btn").forEach((b) => {
@@ -847,7 +1795,7 @@
         if (!key) return { ok: false, noKey: true, error: "API anahtarı yok." };
 
         const history = state.messages
-          .slice(-6)
+          .slice(-12)
           .filter((m) => m.id !== "init")
           .map((m) => ({
             role: m.sender === "user" ? "user" : "model",
@@ -858,39 +1806,20 @@
           history.push({ role: "user", parts: [{ text: prompt }] });
         }
 
-        const genCfg = { maxOutputTokens: 256, temperature: 0.7 };
-        if (/2\.5/.test(model)) genCfg.thinkingConfig = { thinkingBudget: 0 };
-
-        const makeReq = (cfg, useSearch) => {
-          const payload = {
-            systemInstruction: {
-              parts: [{ text: "Sen JARVIS'sin: kibar, hızlı, dürüst ve doğal konuşan Türkçe kişisel asistansın. Bilmediğin veya emin olmadığın bilgiyi asla uydurma; güncel bilgi gerektiğinde Google aramasını kullan. Varsayılan olarak 1-3 kısa ve net cümleyle yanıt ver." }]
-            },
-            contents: history,
-            generationConfig: cfg
-          };
-          if (useSearch) payload.tools = [{ google_search: {} }];
-          return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        try {
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
               "x-goog-api-key": key
             },
-            body: JSON.stringify(payload)
+            body: JSON.stringify({
+              systemInstruction: {
+                parts: [{ text: "Sen JARVIS'sin: zeki, kibar, çözüm odaklı, net konuşan Türkçe kişisel yapay zeka asistanısın. Kısa ve faydalı yanıt ver." }]
+              },
+              contents: history
+            })
           });
-        };
-
-        try {
-          let useSearch = true;
-          let res = await makeReq(genCfg, useSearch);
-          if (res.status === 400 && genCfg.thinkingConfig) {
-            delete genCfg.thinkingConfig;
-            res = await makeReq(genCfg, useSearch);
-          }
-          if (res.status === 400 && useSearch) {
-            useSearch = false;
-            res = await makeReq(genCfg, false);
-          }
           if (!res.ok) {
             const errMap = {
               400: "Geçersiz istek veya API anahtarı biçimi (400).",
@@ -902,13 +1831,9 @@
             return { ok: false, error: errMap[res.status] || `Gemini API hatası (${res.status}).` };
           }
           const data = await res.json();
-          const cand = data?.candidates?.[0];
-          const reply = (cand?.content?.parts || []).map((p) => p.text || "").join("").trim();
+          const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
           if (!reply) return { ok: false, error: "Model boş yanıt döndürdü." };
-          const chunks = cand?.groundingMetadata?.groundingChunks || [];
-          const firstWeb = chunks.map((c) => c.web).find((w) => w && /^https:\/\//.test(w.uri || ""));
-          const sourceLink = firstWeb ? { label: firstWeb.title || "Kaynak", url: firstWeb.uri } : null;
-          return { ok: true, text: reply, link: sourceLink };
+          return { ok: true, text: reply.trim() };
         } catch (e) {
           return { ok: false, error: "Ağ hatası: Gemini API'ye ulaşılamadı." };
         }
@@ -1252,7 +2177,7 @@
             }
           }
 
-          // Gemini API (with Google Search grounding & real error feedback!)
+          // Gemini API (with real error feedback!)
           if (state.apiKey) {
             let gRes = await askGemini(cmdText);
             if (!gRes.ok && /404/.test(gRes.error || "")) {
@@ -1265,7 +2190,7 @@
               }
             }
             if (gRes.ok) {
-              addMessage("jarvis", gRes.text, gRes.link);
+              addMessage("jarvis", gRes.text);
               return;
             }
             showToast(gRes.error);
