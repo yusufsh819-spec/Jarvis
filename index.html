@@ -1,0 +1,2038 @@
+```html
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JARVIS — Holografik Kişisel Yapay Zeka Asistanı</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    :root {
+      --hud-primary: #38bdf8;
+      --hud-secondary: #0ea5e9;
+      --hud-glow: rgba(56, 189, 248, 0.5);
+      --hud-border: rgba(56, 189, 248, 0.3);
+      --hud-bg-panel: rgba(5, 16, 36, 0.78);
+      --hud-bg: #020712;
+      --hud-accent-text: #bae6fd;
+    }
+
+    body[data-mode="focus"] {
+      --hud-primary: #34d399;
+      --hud-secondary: #10b981;
+      --hud-glow: rgba(52, 211, 153, 0.5);
+      --hud-border: rgba(52, 211, 153, 0.3);
+      --hud-bg-panel: rgba(4, 24, 22, 0.8);
+      --hud-bg: #020d0c;
+      --hud-accent-text: #a7f3d0;
+    }
+
+    body[data-mode="alert"] {
+      --hud-primary: #f87171;
+      --hud-secondary: #ef4444;
+      --hud-glow: rgba(248, 113, 113, 0.55);
+      --hud-border: rgba(248, 113, 113, 0.38);
+      --hud-bg-panel: rgba(32, 10, 14, 0.82);
+      --hud-bg: #0f0305;
+      --hud-accent-text: #fecaca;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background-color: var(--hud-bg);
+      color: #e2e8f0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow-x: hidden;
+      transition: background-color 0.35s ease;
+    }
+
+    .hud-bg-grid {
+      background-image:
+        radial-gradient(circle at 50% 28%, color-mix(in srgb, var(--hud-primary) 13%, transparent) 0%, transparent 56%),
+        linear-gradient(to right, color-mix(in srgb, var(--hud-primary) 4.5%, transparent) 1px, transparent 1px),
+        linear-gradient(to bottom, color-mix(in srgb, var(--hud-primary) 4.5%, transparent) 1px, transparent 1px);
+      background-size: 100% 100%, 38px 38px, 38px 38px;
+    }
+
+    .hud-panel {
+      background: var(--hud-bg-panel);
+      border: 1px solid var(--hud-border);
+      box-shadow: 0 0 24px color-mix(in srgb, var(--hud-primary) 9%, transparent), inset 0 1px 0 rgba(255,255,255,0.06);
+      border-radius: 14px;
+      position: relative;
+      transition: border-color 0.3s ease, background 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    @media (min-width: 1024px) {
+      .hud-panel { backdrop-filter: blur(10px); }
+    }
+
+    .hud-panel::before {
+      content: "";
+      position: absolute;
+      top: -1px;
+      left: 16px;
+      width: 40px;
+      height: 2px;
+      background: var(--hud-primary);
+      box-shadow: 0 0 10px var(--hud-primary);
+      border-radius: 2px;
+    }
+
+    .hud-panel::after {
+      content: "";
+      position: absolute;
+      bottom: -1px;
+      right: 16px;
+      width: 18px;
+      height: 2px;
+      background: color-mix(in srgb, var(--hud-primary) 65%, transparent);
+      border-radius: 2px;
+    }
+
+    .hud-text { color: var(--hud-primary); }
+    .hud-accent-text { color: var(--hud-accent-text); }
+
+    .hud-btn {
+      background: color-mix(in srgb, var(--hud-primary) 11%, transparent);
+      border: 1px solid var(--hud-border);
+      color: var(--hud-accent-text);
+      transition: all 0.2s ease;
+    }
+
+    .hud-btn:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--hud-primary) 24%, transparent);
+      border-color: var(--hud-primary);
+      box-shadow: 0 0 12px color-mix(in srgb, var(--hud-primary) 30%, transparent);
+    }
+
+    .hud-btn:disabled, .hud-btn-solid:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .hud-btn-solid {
+      background: var(--hud-secondary);
+      border: 1px solid var(--hud-primary);
+      color: #020617;
+      font-weight: 600;
+      box-shadow: 0 0 16px color-mix(in srgb, var(--hud-primary) 38%, transparent);
+      transition: all 0.2s ease;
+    }
+
+    .hud-btn-solid:hover:not(:disabled) {
+      filter: brightness(1.12);
+      box-shadow: 0 0 22px var(--hud-glow);
+    }
+
+    .font-mono-hud {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      letter-spacing: 0.05em;
+    }
+
+    .holo-stage {
+      position: relative;
+      background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--hud-primary) 15%, transparent) 0%, rgba(2, 7, 18, 0.35) 68%, transparent 100%);
+      border: 1px solid color-mix(in srgb, var(--hud-primary) 24%, transparent);
+      border-radius: 14px;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    .holo-base-glow {
+      position: absolute;
+      bottom: -8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 68%;
+      height: 18px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at center, var(--hud-glow) 0%, transparent 72%);
+      filter: blur(5px);
+      pointer-events: none;
+    }
+
+    .holo-corner {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border-color: var(--hud-primary);
+      pointer-events: none;
+      opacity: 0.75;
+    }
+    .holo-corner.tl { top: 8px; left: 8px; border-top: 2px solid; border-left: 2px solid; }
+    .holo-corner.tr { top: 8px; right: 8px; border-top: 2px solid; border-right: 2px solid; }
+    .holo-corner.bl { bottom: 8px; left: 8px; border-bottom: 2px solid; border-left: 2px solid; }
+    .holo-corner.br { bottom: 8px; right: 8px; border-bottom: 2px solid; border-right: 2px solid; }
+
+    .hud-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .hud-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.35); }
+    .hud-scroll::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--hud-primary) 45%, transparent);
+      border-radius: 99px;
+    }
+
+    .toast-anim { animation: toastIn 0.22s ease-out; }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes floatSoft {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-2.5px); }
+    }
+    .holo-label-float { animation: floatSoft 3.8s ease-in-out infinite; }
+
+    .breath-orb {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,255,255,0.88) 0%, var(--hud-primary) 48%, transparent 78%);
+      box-shadow: 0 0 24px var(--hud-glow);
+      transition: transform 3.8s ease-in-out;
+    }
+
+    .typing-dots span {
+      display: inline-block;
+      width: 5px;
+      height: 5px;
+      margin-right: 3px;
+      border-radius: 50%;
+      background: var(--hud-primary);
+      animation: dotPulse 1.1s infinite ease-in-out both;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: 0.16s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.32s; }
+    @keyframes dotPulse {
+      0%, 80%, 100% { transform: scale(0.5); opacity: 0.4; }
+      40% { transform: scale(1); opacity: 1; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .holo-label-float, .animate-pulse, .typing-dots span { animation: none !important; }
+      .breath-orb { transition: none !important; }
+    }
+  </style>
+</head>
+<body class="hud-bg-grid flex flex-col min-h-screen" data-mode="normal">
+  <!-- Top Header -->
+  <header class="w-full px-3 sm:px-6 py-2.5 border-b border-white/10 bg-slate-950/85 lg:backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-2.5 h-2.5 rounded-full bg-[var(--hud-primary)] shadow-[0_0_12px_var(--hud-primary)] animate-pulse shrink-0"></div>
+        <div class="min-w-0">
+          <h1 class="font-mono-hud text-base sm:text-lg font-bold tracking-[0.22em] hud-text leading-none">JARVIS</h1>
+          <p class="hidden sm:block text-[10px] text-slate-400 tracking-wider mt-0.5 font-mono-hud truncate">HOLOGRAFİK KİŞİSEL ASİSTAN v4.0</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="openAiSettingsBtn" type="button" class="hud-btn px-2 py-1.5 rounded-lg text-[11px] font-mono-hud flex items-center gap-1" aria-label="Yapay Zeka API Ayarları" title="Yapay Zeka API Bağlantısı">
+          <span>⚙️</span>
+          <span class="hidden md:inline" id="aiBadgeText">YEREL ZEKÂ</span>
+        </button>
+        <button id="fullscreenHoloBtn" type="button" class="hud-btn px-2 py-1.5 rounded-lg text-[11px] font-mono-hud flex items-center gap-1" aria-label="Hologramı Tam Ekran Aç" title="Tam Ekran Hologram">
+          <span>◎</span>
+          <span class="hidden md:inline">HOLOGRAM</span>
+        </button>
+        <button id="toggleVoiceOut" type="button" class="hud-btn px-2 py-1.5 rounded-lg text-[11px] font-mono-hud flex items-center gap-1" aria-label="Sesli Yanıtı Aç veya Kapat" title="Sesli Yanıt">
+          <span id="voiceOutIcon">🔊</span>
+          <span class="hidden lg:inline" id="voiceOutLabel">SES AÇIK</span>
+        </button>
+        <button id="toggleSfx" type="button" class="hud-btn px-2 py-1.5 rounded-lg text-[11px] font-mono-hud flex items-center gap-1" aria-label="Efekt Seslerini Aç veya Kapat" title="Efekt Sesleri">
+          <span id="sfxIcon">🎵</span>
+          <span class="hidden lg:inline" id="sfxLabel">EFEKT</span>
+        </button>
+        <span id="headerClock" class="hidden sm:inline-block font-mono-hud text-xs hud-accent-text px-2 py-1.5 rounded-lg border border-white/10 bg-slate-900/70">00:00:00</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Grid -->
+  <main class="flex-1 w-full max-w-7xl mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 relative z-10">
+    <!-- Left Column: Environment, Timer, Telemetry -->
+    <aside class="lg:col-span-3 flex flex-col gap-4 order-2 lg:order-1">
+      <!-- Date / Weather -->
+      <section class="hud-panel p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-mono-hud hud-text tracking-wider uppercase">Çevre & Zaman</h2>
+          <button id="refreshWeatherBtn" type="button" class="text-[11px] hud-accent-text hover:underline font-mono-hud disabled:opacity-50" aria-label="Hava durumunu yenile">Yenile</button>
+        </div>
+        <div id="dateDisplay" class="text-sm font-medium text-slate-200">—</div>
+        <div class="mt-3 pt-3 border-t border-white/10 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div id="weatherCityLabel" class="text-[11px] text-slate-300 font-mono-hud uppercase truncate">ŞANLIURFA</div>
+            <div id="weatherTemp" class="text-2xl font-bold font-mono-hud hud-text">--°C</div>
+            <div id="weatherDesc" class="text-xs text-slate-300 mt-0.5 truncate">Yükleniyor...</div>
+          </div>
+          <div id="weatherIcon" class="text-3xl select-none shrink-0" aria-hidden="true">🌤️</div>
+        </div>
+      </section>
+
+      <!-- Active Timer / Pomodoro -->
+      <section class="hud-panel p-4">
+        <h2 class="text-xs font-mono-hud hud-text tracking-wider uppercase mb-2">Zamanlayıcı & Pomodoro</h2>
+        <div id="timerDisplay" class="font-mono-hud text-3xl font-bold text-center py-1.5 text-slate-100">00:00</div>
+        <div class="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden mb-2.5 border border-white/5">
+          <div id="timerProgress" class="h-full bg-[var(--hud-primary)] transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <div class="grid grid-cols-4 gap-1 mb-2">
+          <button type="button" data-timer="60" class="timer-preset hud-btn py-1.5 rounded-lg text-[10px] font-mono-hud">1 dk</button>
+          <button type="button" data-timer="300" class="timer-preset hud-btn py-1.5 rounded-lg text-[10px] font-mono-hud">5 dk</button>
+          <button type="button" data-timer="900" class="timer-preset hud-btn py-1.5 rounded-lg text-[10px] font-mono-hud">15 dk</button>
+          <button type="button" data-timer="1500" class="timer-preset hud-btn py-1.5 rounded-lg text-[10px] font-mono-hud" title="Pomodoro">25 dk</button>
+        </div>
+        <form id="customTimerForm" class="flex gap-1.5 mb-2">
+          <input id="customTimerInput" type="number" min="1" max="360" placeholder="Özel süre (dk)" aria-label="Özel süre dakika" class="flex-1 min-w-0 bg-slate-950/70 border border-white/15 focus:border-[var(--hud-primary)] focus:outline-none rounded-lg px-2.5 py-1 text-xs text-slate-100 placeholder:text-slate-400" />
+          <button type="submit" class="hud-btn px-2.5 py-1 rounded-lg text-[10px] font-mono-hud">AYARLA</button>
+        </form>
+        <div class="flex gap-1.5">
+          <button id="timerToggleBtn" type="button" class="hud-btn-solid flex-1 py-1.5 rounded-lg text-xs font-mono-hud">BAŞLAT</button>
+          <button id="timerResetBtn" type="button" class="hud-btn px-3 py-1.5 rounded-lg text-xs font-mono-hud">SIFIRLA</button>
+        </div>
+      </section>
+
+      <!-- System Telemetry -->
+      <section class="hud-panel p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-mono-hud hud-text tracking-wider uppercase">Simüle Telemetri</h2>
+          <span class="text-[9px] font-mono-hud text-slate-400">YEREL HUD</span>
+        </div>
+        <div class="relative h-24 w-full" id="telemetryContainer">
+          <canvas id="telemetryCanvas" class="w-full h-full block"></canvas>
+        </div>
+        <div class="grid grid-cols-3 gap-2 mt-2 text-center font-mono-hud">
+          <div class="bg-slate-950/60 rounded-lg py-1.5 border border-white/5">
+            <div class="text-[10px] text-slate-400">İŞLEMCİ</div>
+            <div id="cpuStat" class="text-xs font-semibold hud-text">--%</div>
+          </div>
+          <div class="bg-slate-950/60 rounded-lg py-1.5 border border-white/5">
+            <div class="text-[10px] text-slate-400">BELLEK</div>
+            <div id="memStat" class="text-xs font-semibold hud-text">--%</div>
+          </div>
+          <div class="bg-slate-950/60 rounded-lg py-1.5 border border-white/5">
+            <div class="text-[10px] text-slate-400">GECİKME</div>
+            <div id="netStat" class="text-xs font-semibold hud-text">-- ms</div>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Center Column: JARVIS 3D Hologram + Universal Command Console -->
+    <section class="lg:col-span-6 flex flex-col gap-4 order-1 lg:order-2">
+      <!-- Hologram Projection Card -->
+      <div class="hud-panel p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2">
+            <span id="statusDot" class="w-2 h-2 rounded-full bg-[var(--hud-primary)] shadow-[0_0_8px_var(--hud-primary)] animate-pulse"></span>
+            <span id="statusText" class="text-[11px] font-mono-hud hud-accent-text tracking-wider" aria-live="polite">JARVIS HAZIR</span>
+          </div>
+          <div class="flex items-center gap-1" role="group" aria-label="Hologram görünümü">
+            <button type="button" data-holo-mode="sphere" class="holo-mode-btn hud-btn-solid px-2 py-1 rounded-md text-[10px] font-mono-hud">KÜRE</button>
+            <button type="button" data-holo-mode="wave" class="holo-mode-btn hud-btn px-2 py-1 rounded-md text-[10px] font-mono-hud">DALGA</button>
+            <button type="button" data-holo-mode="matrix" class="holo-mode-btn hud-btn px-2 py-1 rounded-md text-[10px] font-mono-hud">MATRİS</button>
+          </div>
+        </div>
+
+        <div class="holo-stage relative h-48 sm:h-56 w-full flex items-center justify-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--hud-primary)]" id="reactor" role="button" tabindex="0" aria-label="Konuşmak için holograma tıklayın veya Enter tuşuna basın" title="Konuşmak için holograma tıkla">
+          <div class="holo-corner tl"></div>
+          <div class="holo-corner tr"></div>
+          <div class="holo-corner bl"></div>
+          <div class="holo-corner br"></div>
+          <div class="holo-base-glow"></div>
+          <canvas id="holoCanvas" class="w-full h-full block"></canvas>
+
+          <div class="absolute top-2.5 left-4 pointer-events-none font-mono-hud text-[10px] hud-accent-text/90">
+            <div class="holo-label-float">JARVIS CORE // v4.0</div>
+            <div class="text-[9px] text-slate-300/80 mt-0.5" id="holoMetrics">DÜĞÜM: 96 • SENAPS: AKTİF</div>
+          </div>
+
+          <div class="absolute bottom-2.5 right-4 pointer-events-none font-mono-hud text-[9px] text-slate-300/80 text-right">
+            <div>FARE / DOKUNUŞ İLE EĞİM</div>
+            <div class="hud-text" id="holoAngleReadout">X: 0.0° Y: 0.0°</div>
+          </div>
+        </div>
+
+        <div class="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p id="jarvisHeadline" class="text-xs sm:text-sm text-slate-200 leading-snug flex-1">
+            Merhaba efendim. Sağlık, finans, eğitim, planlama ve günlük yaşam dahil her konuda yardıma hazırım.
+          </p>
+          <div class="flex items-center gap-2 shrink-0 justify-center sm:justify-end">
+            <button id="micBtn" type="button" class="hud-btn-solid px-4 py-2 rounded-xl text-xs font-mono-hud flex items-center gap-1.5">
+              <span id="micIcon">🎙️</span>
+              <span id="micLabel">SESLİ KOMUT</span>
+            </button>
+            <button id="clearChatBtn" type="button" class="hud-btn px-3 py-2 rounded-xl text-xs font-mono-hud">TEMİZLE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Command Chat Feed -->
+      <div class="hud-panel p-4 flex-1 flex flex-col min-h-[320px] max-h-[460px]">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-mono-hud hud-text tracking-wider uppercase">JARVIS Evrensel Komut Akışı</h2>
+          <span class="text-[11px] text-slate-300 font-mono-hud" id="msgCount">1 mesaj</span>
+        </div>
+
+        <div id="chatLog" class="flex-1 overflow-y-auto hud-scroll space-y-3 pr-1 mb-3" aria-live="polite" aria-label="Sohbet geçmişi"></div>
+
+        <!-- Single-row scrollable Quick Chips -->
+        <div class="flex gap-1.5 mb-2.5 overflow-x-auto hud-scroll pb-1">
+          <button type="button" class="quick-chip shrink-0 hud-btn px-2.5 py-1 rounded-full text-[11px]">Yardım</button>
+          <button type="button" class="quick-chip shrink-0 hud-btn px-2.5 py-1 rounded-full text-[11px]">Göbeklitepe nedir?</button>
+          <button type="button" class="quick-chip shrink-0 hud-btn px-2.5 py-1 rounded-full text-[11px]">Hava İstanbul</button>
+          <button type="button" class="quick-chip shrink-0 hud-btn px-2.5 py-1 rounded-full text-[11px]">Pomodoro başlat</button>
+          <button type="button" class="quick-chip shrink-0 hud-btn px-2.5 py-1 rounded-full text-[11px]">KDV hesapla 1000</button>
+          <button type="button" class="quick-chip shrink-0 hud-btn px-2.5 py-1 rounded-full text-[11px]">Çevir: bugün hava çok güzel</button>
+          <button type="button" class="quick-chip shrink-0 hud-btn px-2.5 py-1 rounded-full text-[11px]">Karar ver: çay, kahve</button>
+          <button type="button" class="quick-chip shrink-0 hud-btn px-2.5 py-1 rounded-full text-[11px]">Motivasyon</button>
+        </div>
+
+        <!-- Input Form -->
+        <form id="cmdForm" class="flex gap-2">
+          <input
+            id="cmdInput"
+            type="text"
+            autocomplete="off"
+            aria-label="JARVIS komutu"
+            placeholder="Bir komut veya soru yazın... (ör: jarvis, 10 km mil)"
+            class="flex-1 min-w-0 bg-slate-950/75 border border-[var(--hud-border)] focus:border-[var(--hud-primary)] focus:outline-none rounded-xl px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-400"
+          />
+          <button id="cmdSubmitBtn" type="submit" class="hud-btn-solid px-4 py-2.5 rounded-xl text-xs font-mono-hud shrink-0">GÖNDER</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Right Column: Protocol + Tabbed Toolkit -->
+    <aside class="lg:col-span-3 flex flex-col gap-4 order-3">
+      <!-- Protocol Mode -->
+      <section class="hud-panel p-4">
+        <h2 class="text-xs font-mono-hud hud-text tracking-wider uppercase mb-2">Protokol Modu</h2>
+        <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="Protokol Modu">
+          <button type="button" data-mode-btn="normal" class="mode-btn hud-btn py-1.5 rounded-lg text-[11px] font-mono-hud">NORMAL</button>
+          <button type="button" data-mode-btn="focus" class="mode-btn hud-btn py-1.5 rounded-lg text-[11px] font-mono-hud">ODAK</button>
+          <button type="button" data-mode-btn="alert" class="mode-btn hud-btn py-1.5 rounded-lg text-[11px] font-mono-hud">ALARM</button>
+        </div>
+      </section>
+
+      <!-- Tabbed Life-OS Panel -->
+      <section class="hud-panel p-4 flex flex-col flex-1 min-h-[380px]">
+        <div class="grid grid-cols-4 gap-1 mb-3" role="tablist" aria-label="Yaşam modülleri">
+          <button type="button" role="tab" aria-selected="true" aria-controls="tab-life" data-life-tab="life" class="life-tab-btn hud-btn-solid py-1.5 rounded-lg text-[10px] font-mono-hud">PLAN</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="tab-finance" data-life-tab="finance" class="life-tab-btn hud-btn py-1.5 rounded-lg text-[10px] font-mono-hud">FİNANS</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="tab-health" data-life-tab="health" class="life-tab-btn hud-btn py-1.5 rounded-lg text-[10px] font-mono-hud">SAĞLIK</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="tab-tools" data-life-tab="tools" class="life-tab-btn hud-btn py-1.5 rounded-lg text-[10px] font-mono-hud">ARAÇ</button>
+        </div>
+
+        <!-- Tab 1: Plan -->
+        <div id="tab-life" role="tabpanel" class="life-tab-pane flex flex-col gap-3 flex-1">
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <h3 class="text-[11px] font-mono-hud hud-text uppercase">Görevler</h3>
+              <div class="flex items-center gap-2">
+                <button id="clearDoneTasksBtn" type="button" class="text-[10px] text-slate-400 hover:text-[var(--hud-primary)] font-mono-hud" title="Tamamlanan görevleri temizle">Temizle</button>
+                <span id="taskCount" class="text-[10px] font-mono-hud text-slate-300">0/0</span>
+              </div>
+            </div>
+            <form id="taskForm" class="flex gap-1.5 mb-2">
+              <input id="taskInput" type="text" placeholder="Yeni görev..." aria-label="Yeni görev" class="flex-1 min-w-0 bg-slate-950/70 border border-white/15 focus:border-[var(--hud-primary)] focus:outline-none rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-400" />
+              <button type="submit" class="hud-btn px-2.5 py-1.5 rounded-lg text-xs font-mono-hud" aria-label="Görev ekle">+</button>
+            </form>
+            <ul id="taskList" class="space-y-1.5 max-h-36 overflow-y-auto hud-scroll pr-0.5 text-xs"></ul>
+          </div>
+
+          <div class="pt-2 border-t border-white/10 flex-1 flex flex-col">
+            <div class="flex items-center justify-between mb-1.5">
+              <h3 class="text-[11px] font-mono-hud hud-text uppercase">Hızlı Notlar</h3>
+              <span id="noteCount" class="text-[10px] font-mono-hud text-slate-300">0</span>
+            </div>
+            <form id="noteForm" class="flex gap-1.5 mb-2">
+              <input id="noteInput" type="text" placeholder="Not ekle..." aria-label="Not ekle" class="flex-1 min-w-0 bg-slate-950/70 border border-white/15 focus:border-[var(--hud-primary)] focus:outline-none rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-400" />
+              <button type="submit" class="hud-btn px-2.5 py-1.5 rounded-lg text-xs font-mono-hud" aria-label="Not ekle">+</button>
+            </form>
+            <ul id="noteList" class="space-y-1.5 max-h-36 overflow-y-auto hud-scroll pr-0.5 text-xs"></ul>
+          </div>
+        </div>
+
+        <!-- Tab 2: Finance -->
+        <div id="tab-finance" role="tabpanel" class="life-tab-pane hidden flex flex-col gap-3 flex-1">
+          <div class="bg-slate-950/60 border border-white/10 rounded-xl p-2.5 text-center font-mono-hud">
+            <div class="text-[10px] text-slate-400">TOPLAM BAKİYE</div>
+            <div id="budgetBalance" class="text-xl font-bold hud-text">0 ₺</div>
+            <div class="flex justify-center gap-3 text-[10px] mt-1">
+              <span class="text-emerald-400" id="budgetIncomeSum">+0 ₺</span>
+              <span class="text-rose-400" id="budgetExpenseSum">-0 ₺</span>
+            </div>
+          </div>
+
+          <form id="budgetForm" class="flex flex-col gap-1.5">
+            <input id="budgetLabel" type="text" placeholder="Açıklama (ör: Market)" aria-label="Bütçe açıklaması" class="bg-slate-950/70 border border-white/15 focus:border-[var(--hud-primary)] focus:outline-none rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-400" />
+            <div class="flex gap-1.5">
+              <input id="budgetAmount" type="text" inputmode="decimal" placeholder="Tutar (₺)" aria-label="Tutar" class="flex-1 min-w-0 bg-slate-950/70 border border-white/15 focus:border-[var(--hud-primary)] focus:outline-none rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-400" />
+              <select id="budgetType" aria-label="İşlem türü" class="bg-slate-950/85 border border-white/15 rounded-lg px-2 py-1.5 text-xs text-slate-100">
+                <option value="expense">Gider</option>
+                <option value="income">Gelir</option>
+              </select>
+              <button type="submit" class="hud-btn px-2.5 py-1.5 rounded-lg text-xs font-mono-hud" aria-label="Kayıt ekle">+</button>
+            </div>
+          </form>
+
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-mono-hud text-slate-400">KAYITLAR</span>
+            <button id="clearBudgetBtn" type="button" class="text-[10px] text-slate-400 hover:text-rose-400 font-mono-hud">Tümünü Sil</button>
+          </div>
+          <ul id="budgetList" class="space-y-1.5 max-h-32 overflow-y-auto hud-scroll pr-0.5 text-xs"></ul>
+
+          <div class="pt-2 border-t border-white/10">
+            <h3 class="text-[11px] font-mono-hud hud-text uppercase mb-1.5">Hızlı KDV (%20)</h3>
+            <div class="flex gap-1.5">
+              <input id="kdvInput" type="text" inputmode="decimal" placeholder="Tutar (₺)" aria-label="KDV tutarı" class="flex-1 min-w-0 bg-slate-950/70 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-400" />
+              <button id="kdvCalcBtn" type="button" class="hud-btn px-2.5 py-1.5 rounded-lg text-[10px] font-mono-hud">HESAPLA</button>
+            </div>
+            <div id="kdvResult" class="text-[11px] text-slate-300 mt-1.5 font-mono-hud">—</div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Health -->
+        <div id="tab-health" role="tabpanel" class="life-tab-pane hidden flex flex-col gap-3 flex-1">
+          <div>
+            <h3 class="text-[11px] font-mono-hud hud-text uppercase mb-1.5">VKİ & Su İhtiyacı</h3>
+            <div class="grid grid-cols-2 gap-1.5 mb-1.5">
+              <input id="bmiHeight" type="text" inputmode="decimal" placeholder="Boy (cm)" aria-label="Boy santimetre" class="bg-slate-950/70 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-400" />
+              <input id="bmiWeight" type="text" inputmode="decimal" placeholder="Kilo (kg)" aria-label="Kilo kilogram" class="bg-slate-950/70 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-400" />
+            </div>
+            <button id="bmiCalcBtn" type="button" class="hud-btn-solid w-full py-1.5 rounded-lg text-[11px] font-mono-hud">ANALİZ ET</button>
+            <div id="bmiResult" class="text-[11px] text-slate-300 mt-2 bg-slate-950/55 border border-white/5 rounded-lg p-2 leading-relaxed">
+              Boy ve kilonuzu girerek VKİ ve günlük su ihtiyacınızı hesaplayın.
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-white/10 flex flex-col items-center text-center flex-1 justify-center">
+            <h3 class="text-[11px] font-mono-hud hud-text uppercase mb-2">4-7-8 Nefes Rehberi</h3>
+            <div id="breathOrb" class="breath-orb mb-2.5"></div>
+            <div id="breathText" class="text-xs font-mono-hud hud-accent-text mb-2">Hazır</div>
+            <button id="breathToggleBtn" type="button" class="hud-btn px-3.5 py-1.5 rounded-lg text-[11px] font-mono-hud">BAŞLAT</button>
+          </div>
+        </div>
+
+        <!-- Tab 4: Tools -->
+        <div id="tab-tools" role="tabpanel" class="life-tab-pane hidden flex flex-col gap-3 flex-1">
+          <div>
+            <h3 class="text-[11px] font-mono-hud hud-text uppercase mb-1.5">Birim Çevirici</h3>
+            <div class="flex gap-1.5 mb-1.5">
+              <input id="convVal" type="text" inputmode="decimal" placeholder="Değer" aria-label="Çevrilecek değer" class="flex-1 min-w-0 bg-slate-950/70 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-400" />
+              <select id="convType" aria-label="Dönüşüm türü" class="bg-slate-950/85 border border-white/15 rounded-lg px-2 py-1.5 text-[11px] text-slate-100">
+                <option value="km-mi">km → mil</option>
+                <option value="mi-km">mil → km</option>
+                <option value="kg-lb">kg → lb</option>
+                <option value="lb-kg">lb → kg</option>
+                <option value="c-f">°C → °F</option>
+                <option value="f-c">°F → °C</option>
+              </select>
+            </div>
+            <button id="convBtn" type="button" class="hud-btn w-full py-1.5 rounded-lg text-[11px] font-mono-hud">ÇEVİR</button>
+            <div id="convResult" class="text-xs font-mono-hud hud-accent-text mt-1.5 text-center">—</div>
+          </div>
+
+          <div class="pt-2 border-t border-white/10">
+            <div class="flex items-center justify-between mb-1">
+              <h3 class="text-[11px] font-mono-hud hud-text uppercase">Güvenli Şifre Üretici</h3>
+              <span id="pwdLenLabel" class="text-[10px] font-mono-hud text-slate-300">16</span>
+            </div>
+            <input id="pwdLenRange" type="range" min="8" max="32" value="16" aria-label="Şifre uzunluğu" class="w-full accent-sky-400 mb-1.5" />
+            <div class="flex gap-1">
+              <input id="pwdOutput" type="text" readonly placeholder="Üret'e basın" aria-label="Üretilen şifre" class="flex-1 min-w-0 bg-slate-950/70 border border-white/15 rounded-lg px-2 py-1.5 text-[11px] font-mono-hud text-slate-100" />
+              <button id="pwdCopyBtn" type="button" class="hud-btn px-2 py-1.5 rounded-lg text-[10px] font-mono-hud" title="Kopyala" aria-label="Şifreyi kopyala">📋</button>
+              <button id="pwdGenBtn" type="button" class="hud-btn-solid px-2 py-1.5 rounded-lg text-[10px] font-mono-hud">ÜRET</button>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-white/10">
+            <h3 class="text-[11px] font-mono-hud hud-text uppercase mb-1.5">Karar Verici</h3>
+            <input id="decisionInput" type="text" placeholder="Ör: çay, kahve veya su" aria-label="Karar seçenekleri" class="w-full bg-slate-950/70 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-400 mb-1.5" />
+            <button id="decisionBtn" type="button" class="hud-btn-solid w-full py-1.5 rounded-lg text-[11px] font-mono-hud">SEÇİM YAP</button>
+            <div id="decisionResult" class="text-xs font-mono-hud hud-accent-text mt-1.5 text-center">—</div>
+          </div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Fullscreen Hologram Modal -->
+  <div id="holoModal" role="dialog" aria-modal="true" aria-labelledby="holoModalTitle" class="fixed inset-0 z-50 hidden bg-slate-950/94 backdrop-blur-lg flex flex-col items-center justify-center p-4">
+    <div class="w-full max-w-4xl flex items-center justify-between mb-3 gap-2">
+      <div>
+        <h2 id="holoModalTitle" class="font-mono-hud text-sm hud-text tracking-[0.22em] font-bold">JARVIS // TAM EKRAN HOLOGRAFİ</h2>
+        <div class="font-mono-hud text-[11px] text-slate-300" id="modalStatusText">JARVIS HAZIR</div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="modalMicBtn" type="button" class="hud-btn-solid px-3.5 py-2 rounded-xl text-xs font-mono-hud">🎙️ KONUŞ</button>
+        <button id="closeHoloModalBtn" type="button" class="hud-btn px-3.5 py-2 rounded-xl text-xs font-mono-hud" aria-label="Tam ekran hologramı kapat">KAPAT ✕</button>
+      </div>
+    </div>
+    <div id="holoModalStage" class="holo-stage relative w-full max-w-4xl flex-1 min-h-[300px] max-h-[68vh] flex items-center justify-center">
+      <div class="holo-corner tl"></div>
+      <div class="holo-corner tr"></div>
+      <div class="holo-corner bl"></div>
+      <div class="holo-corner br"></div>
+      <div class="holo-base-glow"></div>
+      <canvas id="holoModalCanvas" class="w-full h-full block"></canvas>
+    </div>
+    <div id="modalCaption" class="mt-3 max-w-2xl text-center font-mono-hud text-xs sm:text-sm hud-accent-text bg-slate-950/80 border border-[var(--hud-border)] px-4 py-2 rounded-xl">
+      JARVIS Holografik Arayüzü Aktif
+    </div>
+  </div>
+
+  <!-- Optional AI API Settings Modal -->
+  <div id="aiSettingsModal" role="dialog" aria-modal="true" aria-labelledby="aiSettingsTitle" class="fixed inset-0 z-50 hidden bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="hud-panel w-full max-w-md p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h2 id="aiSettingsTitle" class="font-mono-hud text-sm hud-text font-bold tracking-wider">JARVIS YAPAY ZEKA BAĞLANTISI</h2>
+        <button id="closeAiSettingsBtn" type="button" class="text-slate-300 hover:text-white text-xl leading-none px-1" aria-label="Ayarları kapat">×</button>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed mb-3">
+        JARVIS'in yerleşik araçları ve Vikipedi / çeviri özellikleri anahtarsız çalışır. Her konuda serbest sohbet için kendi Gemini API anahtarınızı girebilirsiniz. Anahtarınız yalnızca tarayıcınızda saklanır; herkese açık bir sitede kaynak koda gömmeyin.
+      </p>
+
+      <label class="block text-[11px] font-mono-hud hud-accent-text mb-1" for="geminiModelSelect">Model</label>
+      <select id="geminiModelSelect" class="w-full bg-slate-950/85 border border-[var(--hud-border)] rounded-xl px-3 py-2 text-xs text-slate-100 mb-3">
+        <option value="gemini-2.0-flash">gemini-2.0-flash (Hızlı)</option>
+        <option value="gemini-2.5-flash">gemini-2.5-flash (Dengeli)</option>
+        <option value="gemini-2.5-pro">gemini-2.5-pro (Gelişmiş)</option>
+      </select>
+
+      <label class="block text-[11px] font-mono-hud hud-accent-text mb-1" for="geminiKeyInput">Gemini API Anahtarı</label>
+      <input id="geminiKeyInput" type="password" autocomplete="off" placeholder="AIza..." class="w-full bg-slate-950/85 border border-[var(--hud-border)] focus:border-[var(--hud-primary)] focus:outline-none rounded-xl px-3 py-2 text-xs text-slate-100 mb-2.5" />
+
+      <label class="flex items-center gap-2 text-xs text-slate-300 mb-3 cursor-pointer">
+        <input id="persistKeyCheckbox" type="checkbox" class="accent-sky-400" />
+        <span>Tarayıcıyı kapatsam da hatırla (localStorage)</span>
+      </label>
+
+      <div id="aiTestStatus" class="text-[11px] font-mono-hud text-slate-300 mb-3 min-h-[16px]"></div>
+
+      <div class="flex flex-wrap gap-2 justify-end">
+        <button id="clearAiKeyBtn" type="button" class="hud-btn px-3 py-2 rounded-xl text-xs font-mono-hud">TEMİZLE</button>
+        <button id="testAiKeyBtn" type="button" class="hud-btn px-3 py-2 rounded-xl text-xs font-mono-hud">TEST ET</button>
+        <button id="saveAiKeyBtn" type="button" class="hud-btn-solid px-4 py-2 rounded-xl text-xs font-mono-hud">KAYDET</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" aria-live="polite" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEYS = {
+        tasks: "jarvis_tasks_v1",
+        notes: "jarvis_notes_v1",
+        mode: "jarvis_mode_v1",
+        holoMode: "jarvis_holo_mode_v1",
+        budget: "jarvis_budget_v1",
+        apiKey: "jarvis_gemini_key_v1",
+        model: "jarvis_gemini_model_v1",
+        persistKey: "jarvis_persist_key_v1"
+      };
+
+      const MAX_MESSAGES = 200;
+      const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      const state = {
+        voiceOut: true,
+        sfx: true,
+        listening: false,
+        speaking: false,
+        busy: false,
+        mode: "normal",
+        hudPrimary: "#38bdf8",
+        holoMode: "sphere",
+        modalOpen: false,
+        tasks: [],
+        notes: [],
+        budget: [],
+        messages: [],
+        timerSeconds: 0,
+        timerTotal: 0,
+        timerEndTime: 0,
+        timerRunning: false,
+        timerInterval: null,
+        weather: { city: "Şanlıurfa", temp: null, desc: "Yükleniyor...", icon: "🌤️" },
+        telemetry: Array.from({ length: 28 }, () => 28 + Math.random() * 22),
+        pointerX: 0,
+        pointerY: 0,
+        holoTime: 0,
+        lastFrameTime: 0,
+        matrixMutateAccum: 0,
+        breathRunning: false,
+        breathTimeout: null,
+        apiKey: "",
+        model: "gemini-2.0-flash",
+        persistKey: false,
+        lastFocusedEl: null
+      };
+
+      // DOM
+      const els = {
+        headerClock: document.getElementById("headerClock"),
+        dateDisplay: document.getElementById("dateDisplay"),
+        weatherCityLabel: document.getElementById("weatherCityLabel"),
+        weatherTemp: document.getElementById("weatherTemp"),
+        weatherDesc: document.getElementById("weatherDesc"),
+        weatherIcon: document.getElementById("weatherIcon"),
+        refreshWeatherBtn: document.getElementById("refreshWeatherBtn"),
+        timerDisplay: document.getElementById("timerDisplay"),
+        timerProgress: document.getElementById("timerProgress"),
+        timerToggleBtn: document.getElementById("timerToggleBtn"),
+        timerResetBtn: document.getElementById("timerResetBtn"),
+        customTimerForm: document.getElementById("customTimerForm"),
+        customTimerInput: document.getElementById("customTimerInput"),
+        telemetryCanvas: document.getElementById("telemetryCanvas"),
+        telemetryContainer: document.getElementById("telemetryContainer"),
+        cpuStat: document.getElementById("cpuStat"),
+        memStat: document.getElementById("memStat"),
+        netStat: document.getElementById("netStat"),
+        reactor: document.getElementById("reactor"),
+        holoCanvas: document.getElementById("holoCanvas"),
+        holoModalCanvas: document.getElementById("holoModalCanvas"),
+        holoModalStage: document.getElementById("holoModalStage"),
+        holoModal: document.getElementById("holoModal"),
+        fullscreenHoloBtn: document.getElementById("fullscreenHoloBtn"),
+        closeHoloModalBtn: document.getElementById("closeHoloModalBtn"),
+        modalMicBtn: document.getElementById("modalMicBtn"),
+        modalCaption: document.getElementById("modalCaption"),
+        modalStatusText: document.getElementById("modalStatusText"),
+        holoMetrics: document.getElementById("holoMetrics"),
+        holoAngleReadout: document.getElementById("holoAngleReadout"),
+        statusText: document.getElementById("statusText"),
+        jarvisHeadline: document.getElementById("jarvisHeadline"),
+        micBtn: document.getElementById("micBtn"),
+        micLabel: document.getElementById("micLabel"),
+        clearChatBtn: document.getElementById("clearChatBtn"),
+        chatLog: document.getElementById("chatLog"),
+        msgCount: document.getElementById("msgCount"),
+        cmdForm: document.getElementById("cmdForm"),
+        cmdInput: document.getElementById("cmdInput"),
+        cmdSubmitBtn: document.getElementById("cmdSubmitBtn"),
+        toggleVoiceOut: document.getElementById("toggleVoiceOut"),
+        voiceOutIcon: document.getElementById("voiceOutIcon"),
+        voiceOutLabel: document.getElementById("voiceOutLabel"),
+        toggleSfx: document.getElementById("toggleSfx"),
+        sfxIcon: document.getElementById("sfxIcon"),
+        sfxLabel: document.getElementById("sfxLabel"),
+        openAiSettingsBtn: document.getElementById("openAiSettingsBtn"),
+        aiSettingsModal: document.getElementById("aiSettingsModal"),
+        closeAiSettingsBtn: document.getElementById("closeAiSettingsBtn"),
+        geminiModelSelect: document.getElementById("geminiModelSelect"),
+        geminiKeyInput: document.getElementById("geminiKeyInput"),
+        persistKeyCheckbox: document.getElementById("persistKeyCheckbox"),
+        aiTestStatus: document.getElementById("aiTestStatus"),
+        testAiKeyBtn: document.getElementById("testAiKeyBtn"),
+        saveAiKeyBtn: document.getElementById("saveAiKeyBtn"),
+        clearAiKeyBtn: document.getElementById("clearAiKeyBtn"),
+        aiBadgeText: document.getElementById("aiBadgeText"),
+        taskForm: document.getElementById("taskForm"),
+        taskInput: document.getElementById("taskInput"),
+        taskList: document.getElementById("taskList"),
+        taskCount: document.getElementById("taskCount"),
+        clearDoneTasksBtn: document.getElementById("clearDoneTasksBtn"),
+        noteForm: document.getElementById("noteForm"),
+        noteInput: document.getElementById("noteInput"),
+        noteList: document.getElementById("noteList"),
+        noteCount: document.getElementById("noteCount"),
+        budgetBalance: document.getElementById("budgetBalance"),
+        budgetIncomeSum: document.getElementById("budgetIncomeSum"),
+        budgetExpenseSum: document.getElementById("budgetExpenseSum"),
+        budgetForm: document.getElementById("budgetForm"),
+        budgetLabel: document.getElementById("budgetLabel"),
+        budgetAmount: document.getElementById("budgetAmount"),
+        budgetType: document.getElementById("budgetType"),
+        budgetList: document.getElementById("budgetList"),
+        clearBudgetBtn: document.getElementById("clearBudgetBtn"),
+        kdvInput: document.getElementById("kdvInput"),
+        kdvCalcBtn: document.getElementById("kdvCalcBtn"),
+        kdvResult: document.getElementById("kdvResult"),
+        bmiHeight: document.getElementById("bmiHeight"),
+        bmiWeight: document.getElementById("bmiWeight"),
+        bmiCalcBtn: document.getElementById("bmiCalcBtn"),
+        bmiResult: document.getElementById("bmiResult"),
+        breathOrb: document.getElementById("breathOrb"),
+        breathText: document.getElementById("breathText"),
+        breathToggleBtn: document.getElementById("breathToggleBtn"),
+        convVal: document.getElementById("convVal"),
+        convType: document.getElementById("convType"),
+        convBtn: document.getElementById("convBtn"),
+        convResult: document.getElementById("convResult"),
+        pwdLenRange: document.getElementById("pwdLenRange"),
+        pwdLenLabel: document.getElementById("pwdLenLabel"),
+        pwdOutput: document.getElementById("pwdOutput"),
+        pwdCopyBtn: document.getElementById("pwdCopyBtn"),
+        pwdGenBtn: document.getElementById("pwdGenBtn"),
+        decisionInput: document.getElementById("decisionInput"),
+        decisionBtn: document.getElementById("decisionBtn"),
+        decisionResult: document.getElementById("decisionResult"),
+        toastContainer: document.getElementById("toastContainer")
+      };
+
+      // Helpers
+      function makeId() {
+        try {
+          if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+        } catch (e) {}
+        return String(Date.now()) + "-" + Math.random().toString(36).slice(2, 8);
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, (m) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        })[m]);
+      }
+
+      function parseTrNumber(raw) {
+        if (typeof raw === "number") return Number.isFinite(raw) ? raw : NaN;
+        let s = String(raw || "").trim().replace(/\s+/g, "");
+        if (!s) return NaN;
+        const hasComma = s.includes(",");
+        const hasDot = s.includes(".");
+        if (hasComma && hasDot) {
+          if (s.lastIndexOf(",") > s.lastIndexOf(".")) {
+            s = s.replace(/\./g, "").replace(",", ".");
+          } else {
+            s = s.replace(/,/g, "");
+          }
+        } else if (hasComma) {
+          s = s.replace(",", ".");
+        } else if (hasDot && /^\d{1,3}(\.\d{3})+$/.test(s)) {
+          s = s.replace(/\./g, "");
+        }
+        const n = Number(s);
+        return Number.isFinite(n) ? n : NaN;
+      }
+
+      function fmtCurrency(n) {
+        return n.toLocaleString("tr-TR", { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + " ₺";
+      }
+
+      function loadStorage(key, fallback, requireArray = false) {
+        try {
+          const raw = localStorage.getItem(key);
+          if (!raw) return fallback;
+          const parsed = JSON.parse(raw);
+          if (requireArray && !Array.isArray(parsed)) return fallback;
+          return parsed;
+        } catch (e) {
+          return fallback;
+        }
+      }
+
+      function saveStorage(key, value) {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch (e) {}
+      }
+
+      function loadApiKey() {
+        try {
+          const ses = sessionStorage.getItem(STORAGE_KEYS.apiKey);
+          if (ses) return ses;
+          const loc = localStorage.getItem(STORAGE_KEYS.apiKey);
+          if (loc) return loc;
+        } catch (e) {}
+        return "";
+      }
+
+      function saveApiKey(key, persist) {
+        try {
+          sessionStorage.removeItem(STORAGE_KEYS.apiKey);
+          localStorage.removeItem(STORAGE_KEYS.apiKey);
+          localStorage.setItem(STORAGE_KEYS.persistKey, JSON.stringify(Boolean(persist)));
+          if (!key) return;
+          if (persist) localStorage.setItem(STORAGE_KEYS.apiKey, key);
+          else sessionStorage.setItem(STORAGE_KEYS.apiKey, key);
+        } catch (e) {}
+      }
+
+      function copyText(text) {
+        if (!text) { showToast("Kopyalanacak metin yok."); return; }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast("Panoya kopyalandı.")).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      }
+      function fallbackCopy(text) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+          showToast("Panoya kopyalandı.");
+        } catch (e) {
+          showToast("Kopyalama başarısız.");
+        }
+      }
+
+      // Safe Recursive-Descent Math Parser (NO new Function / eval!)
+      function safeEvalMath(expr) {
+        const s = expr.replace(/×/g, "*").replace(/÷/g, "/").replace(/\s+/g, "");
+        if (!/^[0-9+\-*/().%^,]+$/.test(s)) return null;
+        // Convert Turkish decimal comma inside numbers
+        const cleaned = s.replace(/(\d),(\d)/g, "$1.$2");
+        if (cleaned.includes(",")) return null;
+        let i = 0;
+
+        function peek() { return cleaned[i]; }
+        function parseExpr() {
+          let val = parseTerm();
+          while (peek() === "+" || peek() === "-") {
+            const op = cleaned[i++];
+            const rhs = parseTerm();
+            val = op === "+" ? val + rhs : val - rhs;
+          }
+          return val;
+        }
+        function parseTerm() {
+          let val = parsePower();
+          while (peek() === "*" || peek() === "/" || peek() === "%") {
+            const op = cleaned[i++];
+            const rhs = parsePower();
+            if (op === "*") val *= rhs;
+            else if (op === "/") { if (rhs === 0) throw new Error("Div0"); val /= rhs; }
+            else { if (rhs === 0) throw new Error("Mod0"); val %= rhs; }
+          }
+          return val;
+        }
+        function parsePower() {
+          let base = parseUnary();
+          if (peek() === "^") {
+            i++;
+            const exp = parsePower();
+            if (Math.abs(exp) > 1000 || (Math.abs(base) > 1000 && Math.abs(exp) > 20)) {
+              throw new Error("Overflow");
+            }
+            const res = Math.pow(base, exp);
+            if (!Number.isFinite(res)) throw new Error("Overflow");
+            return res;
+          }
+          return base;
+        }
+        function parseUnary() {
+          if (peek() === "+") { i++; return parseUnary(); }
+          if (peek() === "-") { i++; return -parseUnary(); }
+          return parsePrimary();
+        }
+        function parsePrimary() {
+          if (peek() === "(") {
+            i++;
+            const val = parseExpr();
+            if (cleaned[i++] !== ")") throw new Error("Paren");
+            return val;
+          }
+          const start = i;
+          while (/[0-9.]/.test(peek() || "")) i++;
+          if (i === start) throw new Error("Token");
+          const num = Number(cleaned.slice(start, i));
+          if (!Number.isFinite(num)) throw new Error("NaN");
+          return num;
+        }
+
+        try {
+          const val = parseExpr();
+          if (i !== cleaned.length || !Number.isFinite(val)) return null;
+          return val;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      // Hologram Geometry
+      const SPHERE_NODES = [];
+      const NODE_COUNT = 96;
+      const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+      for (let i = 0; i < NODE_COUNT; i++) {
+        const y = 1 - (i / (NODE_COUNT - 1)) * 2;
+        const radius = Math.sqrt(1 - y * y);
+        const theta = goldenAngle * i;
+        SPHERE_NODES.push({
+          x: Math.cos(theta) * radius,
+          y: y,
+          z: Math.sin(theta) * radius,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+
+      const HOLO_PARTICLES = Array.from({ length: 38 }, () => ({
+        angle: Math.random() * Math.PI * 2,
+        dist: 1.15 + Math.random() * 0.52,
+        y: (Math.random() - 0.5) * 1.4,
+        speed: 0.25 + Math.random() * 0.55,
+        size: 1 + Math.random() * 1.8
+      }));
+
+      const MATRIX_COLS = Array.from({ length: 34 }, (_, idx) => {
+        const len = 5 + Math.floor(Math.random() * 8);
+        return {
+          xNorm: (idx + 0.5) / 34,
+          y: Math.random(),
+          speed: 0.16 + Math.random() * 0.26,
+          len,
+          chars: Array.from({ length: len }, () => (Math.random() > 0.5 ? "1" : "0"))
+        };
+      });
+
+      function hexToRgba(hex, alpha) {
+        const h = hex.replace("#", "");
+        if (h.length !== 6) return `rgba(56, 189, 248, ${alpha})`;
+        const r = parseInt(h.slice(0, 2), 16);
+        const g = parseInt(h.slice(2, 4), 16);
+        const b = parseInt(h.slice(4, 6), 16);
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+
+      function stepSimulation(dt) {
+        const speedMult = reducedMotion ? 0.2 : 1;
+        state.holoTime += dt * speedMult;
+        const energy = state.listening ? 1.55 : state.speaking ? 1.35 : 1;
+        MATRIX_COLS.forEach((col) => {
+          col.y += col.speed * dt * energy * speedMult;
+          if (col.y > 1.35) col.y = -0.2;
+        });
+        state.matrixMutateAccum += dt;
+        if (state.matrixMutateAccum >= 0.11) {
+          state.matrixMutateAccum = 0;
+          MATRIX_COLS.forEach((col) => {
+            if (Math.random() < 0.35) {
+              const k = Math.floor(Math.random() * col.chars.length);
+              col.chars[k] = col.chars[k] === "1" ? "0" : "1";
+            }
+          });
+        }
+      }
+
+      function drawHologramToCanvas(canvas, isModal) {
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const tw = Math.round(rect.width * dpr);
+        const th = Math.round(rect.height * dpr);
+        if (canvas.width !== tw || canvas.height !== th) {
+          canvas.width = tw;
+          canvas.height = th;
+        }
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const w = rect.width, h = rect.height;
+        const cx = w / 2, cy = h / 2;
+        const primary = state.hudPrimary;
+        const t = state.holoTime;
+        const energy = state.listening ? 1.55 : state.speaking ? 1.35 : 1;
+        const baseR = Math.min(w, h) * (isModal ? 0.32 : 0.34);
+
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.save();
+        ctx.strokeStyle = hexToRgba(primary, 0.15);
+        ctx.lineWidth = 1;
+        [1.18, 1.38, 1.58].forEach((mult, idx) => {
+          ctx.beginPath();
+          if (idx === 1) ctx.setLineDash([5, 7]);
+          else ctx.setLineDash([]);
+          ctx.arc(cx, cy, baseR * mult, t * (idx % 2 === 0 ? 0.15 : -0.18), t * (idx % 2 === 0 ? 0.15 : -0.18) + Math.PI * 1.65);
+          ctx.stroke();
+        });
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        if (state.holoMode === "sphere") {
+          const rotY = t * 0.42 * energy + state.pointerX * 0.9;
+          const rotX = Math.sin(t * 0.25) * 0.22 + state.pointerY * 0.65;
+          const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+          const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+
+          const corePulse = 1 + Math.sin(t * 3.2 * energy) * (state.speaking ? 0.18 : 0.08);
+          const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, baseR * 0.95 * corePulse);
+          grad.addColorStop(0, "rgba(255,255,255,0.88)");
+          grad.addColorStop(0.22, hexToRgba(primary, 0.72));
+          grad.addColorStop(0.55, hexToRgba(primary, 0.18));
+          grad.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, baseR * 0.95 * corePulse, 0, Math.PI * 2);
+          ctx.fill();
+
+          const bars = 48;
+          ctx.lineWidth = isModal ? 2.4 : 1.8;
+          for (let i = 0; i < bars; i++) {
+            const ang = (i / bars) * Math.PI * 2 + t * 0.35;
+            const wave = Math.abs(Math.sin(t * (state.speaking ? 9 : state.listening ? 6 : 2.1) + i * 0.55));
+            const len = (state.speaking ? 18 : state.listening ? 14 : 6) * wave + 3;
+            const r1 = baseR * 1.07;
+            const r2 = r1 + len * (isModal ? 1.3 : 1);
+            ctx.strokeStyle = hexToRgba(primary, 0.32 + wave * 0.58);
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+            ctx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2);
+            ctx.stroke();
+          }
+
+          const projected = SPHERE_NODES.map((n) => {
+            const breath = 1 + Math.sin(t * 2.2 + n.phase) * (state.speaking ? 0.08 : 0.03);
+            const x = n.x * breath, y = n.y * breath, z = n.z * breath;
+            const x1 = x * cosY - z * sinY;
+            const z1 = x * sinY + z * cosY;
+            const y2 = y * cosX - z1 * sinX;
+            const z2 = y * sinX + z1 * cosX;
+            const p = 2.6 / (2.6 - z2);
+            return { sx: cx + x1 * baseR * p, sy: cy + y2 * baseR * p, z: z2, alpha: Math.max(0.18, (z2 + 1.2) / 2.2) };
+          });
+
+          ctx.lineWidth = 0.8;
+          const maxDist = baseR * 0.48;
+          const maxDistSq = maxDist * maxDist;
+          for (let i = 0; i < projected.length; i++) {
+            const a = projected[i];
+            if (a.z < -0.25) continue;
+            for (let j = i + 1; j < projected.length; j++) {
+              const b = projected[j];
+              if (b.z < -0.25) continue;
+              const dx = a.sx - b.sx;
+              const dy = a.sy - b.sy;
+              const dSq = dx * dx + dy * dy;
+              if (dSq < maxDistSq) {
+                const ratio = 1 - Math.sqrt(dSq) / maxDist;
+                ctx.strokeStyle = hexToRgba(primary, ratio * 0.38 * Math.min(a.alpha, b.alpha));
+                ctx.beginPath();
+                ctx.moveTo(a.sx, a.sy);
+                ctx.lineTo(b.sx, b.sy);
+                ctx.stroke();
+              }
+            }
+          }
+
+          for (let rIdx = 0; rIdx < 2; rIdx++) {
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(rIdx === 0 ? 0.42 + state.pointerX * 0.25 : -0.58 + state.pointerY * 0.2);
+            ctx.scale(1, 0.32);
+            ctx.strokeStyle = hexToRgba(primary, rIdx === 0 ? 0.55 : 0.35);
+            ctx.lineWidth = rIdx === 0 ? 1.5 : 1;
+            ctx.beginPath();
+            ctx.arc(0, 0, baseR * (rIdx === 0 ? 1.26 : 1.42), 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          projected.sort((a, b) => a.z - b.z).forEach((p) => {
+            const r = (1.3 + (p.z + 1) * 1.15) * (isModal ? 1.2 : 1);
+            ctx.fillStyle = p.z > 0.65 ? "#ffffff" : hexToRgba(primary, p.alpha);
+            ctx.beginPath();
+            ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          HOLO_PARTICLES.forEach((pt) => {
+            const ang = pt.angle + t * pt.speed * 0.45;
+            const px = cx + Math.cos(ang) * baseR * pt.dist;
+            const py = cy + pt.y * baseR * 0.72 + Math.sin(ang * 2) * 8;
+            ctx.fillStyle = hexToRgba(primary, 0.25 + 0.55 * (Math.sin(ang) * 0.5 + 0.5));
+            ctx.beginPath();
+            ctx.arc(px, py, pt.size, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        } else if (state.holoMode === "wave") {
+          for (let l = 0; l < 5; l++) {
+            ctx.beginPath();
+            const amp = baseR * (0.28 + l * 0.1) * (state.speaking ? 1.35 : state.listening ? 1.2 : 0.85);
+            const freq = 2.6 + l * 0.9;
+            const phase = t * (2.2 + l * 0.65) * energy + l * 0.8;
+            for (let x = 0; x <= w; x += 4) {
+              const norm = (x / w) * 2 - 1;
+              const env = Math.max(0, 1 - norm * norm);
+              const y = cy + Math.sin(norm * freq * Math.PI + phase) * amp * env + Math.cos(norm * 8 - phase * 0.7) * (amp * 0.18 * env);
+              if (x === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.strokeStyle = hexToRgba(primary, 0.25 + (l === 2 ? 0.68 : 0.35 - l * 0.04));
+            ctx.lineWidth = l === 2 ? 2.6 : 1.4;
+            ctx.stroke();
+          }
+          ctx.fillStyle = "#ffffff";
+          ctx.font = `700 ${isModal ? 22 : 14}px ui-monospace, monospace`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("JARVIS", cx, cy);
+        } else {
+          ctx.font = `${isModal ? 13 : 10}px ui-monospace, monospace`;
+          ctx.textAlign = "center";
+          MATRIX_COLS.forEach((col) => {
+            const px = col.xNorm * w;
+            for (let k = 0; k < col.len; k++) {
+              const py = (col.y * h) - k * (isModal ? 16 : 12);
+              if (py < -10 || py > h + 10) continue;
+              ctx.fillStyle = k === 0 ? "#ffffff" : hexToRgba(primary, (1 - k / col.len) * 0.85);
+              ctx.fillText(col.chars[k], px, py);
+            }
+          });
+          ctx.strokeStyle = hexToRgba(primary, 0.75);
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, baseR * 0.62, t * 0.8, t * 0.8 + Math.PI * 1.4);
+          ctx.stroke();
+          ctx.fillStyle = "rgba(2, 7, 18, 0.72)";
+          ctx.beginPath();
+          ctx.arc(cx, cy, baseR * 0.54, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = primary;
+          ctx.font = `700 ${isModal ? 24 : 15}px ui-monospace, monospace`;
+          ctx.textBaseline = "middle";
+          ctx.fillText("JARVIS", cx, cy - 6);
+          ctx.fillStyle = "#bae6fd";
+          ctx.font = `${isModal ? 11 : 9}px ui-monospace, monospace`;
+          ctx.fillText("MATRİS AKTİF", cx, cy + 14);
+        }
+
+        if (!reducedMotion) {
+          const scanY = ((t * 48) % (h + 40)) - 20;
+          const scanGrad = ctx.createLinearGradient(0, scanY - 14, 0, scanY + 14);
+          scanGrad.addColorStop(0, "rgba(0,0,0,0)");
+          scanGrad.addColorStop(0.5, hexToRgba(primary, 0.14));
+          scanGrad.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = scanGrad;
+          ctx.fillRect(0, scanY - 14, w, 28);
+        }
+      }
+
+      let rafId = null;
+      function animateHologram(now) {
+        if (document.hidden) { rafId = null; return; }
+        const dt = state.lastFrameTime ? Math.min((now - state.lastFrameTime) / 1000, 0.05) : 0.016;
+        state.lastFrameTime = now;
+        stepSimulation(dt);
+        if (state.modalOpen) {
+          drawHologramToCanvas(els.holoModalCanvas, true);
+        } else {
+          drawHologramToCanvas(els.holoCanvas, false);
+        }
+        rafId = requestAnimationFrame(animateHologram);
+      }
+      function startLoop() {
+        if (rafId || document.hidden) return;
+        state.lastFrameTime = 0;
+        rafId = requestAnimationFrame(animateHologram);
+      }
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        } else {
+          startLoop();
+        }
+      });
+
+      function resetPointerTilt() {
+        state.pointerX = 0;
+        state.pointerY = 0;
+        els.holoAngleReadout.textContent = "X: 0.0° Y: 0.0°";
+      }
+
+      function updatePointerTilt(e, el) {
+        const rect = el.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const pt = e.touches && e.touches[0] ? e.touches[0] : e;
+        state.pointerX = Math.max(-1, Math.min(1, (pt.clientX - cx) / (rect.width / 2)));
+        state.pointerY = Math.max(-1, Math.min(1, (pt.clientY - cy) / (rect.height / 2)));
+        els.holoAngleReadout.textContent = `X: ${(state.pointerY * 25).toFixed(1)}° Y: ${(state.pointerX * 35).toFixed(1)}°`;
+      }
+
+      function setHoloMode(mode) {
+        if (!["sphere", "wave", "matrix"].includes(mode)) return;
+        state.holoMode = mode;
+        saveStorage(STORAGE_KEYS.holoMode, mode);
+        document.querySelectorAll(".holo-mode-btn").forEach((btn) => {
+          const active = btn.getAttribute("data-holo-mode") === mode;
+          btn.classList.toggle("hud-btn-solid", active);
+          btn.classList.toggle("hud-btn", !active);
+        });
+        els.holoMetrics.textContent =
+          mode === "sphere" ? "DÜĞÜM: 96 • SENAPS: AKTİF" :
+          mode === "wave" ? "FREKANS: 5 KATMAN • SES: CANLI" :
+          "VERİ AKIŞI: 34 SÜTUN • ŞİFRELİ";
+        playTone(mode === "sphere" ? 740 : mode === "wave" ? 880 : 620, 0.08, "sine", 0.045);
+      }
+
+      // SFX
+      let audioCtx = null;
+      function getAudioCtx() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+        return audioCtx;
+      }
+      function playTone(freq, duration = 0.08, type = "sine", volume = 0.05) {
+        if (!state.sfx) return;
+        try {
+          const ctx = getAudioCtx();
+          if (!ctx) return;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, ctx.currentTime);
+          gain.gain.setValueAtTime(volume, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(); osc.stop(ctx.currentTime + duration);
+        } catch (e) {}
+      }
+      function playPing() {
+        playTone(880, 0.07, "sine", 0.04);
+        setTimeout(() => playTone(1320, 0.09, "sine", 0.03), 55);
+      }
+      function playAlarm() {
+        for (let i = 0; i < 3; i++) setTimeout(() => playTone(980, 0.16, "triangle", 0.08), i * 240);
+      }
+
+      function showToast(text) {
+        const el = document.createElement("div");
+        el.className = "toast-anim px-3.5 py-2 rounded-xl border border-[var(--hud-border)] bg-slate-950/95 text-xs font-mono-hud hud-accent-text shadow-lg";
+        el.textContent = text;
+        els.toastContainer.appendChild(el);
+        setTimeout(() => el.remove(), 3000);
+      }
+
+      function syncStatusLabel() {
+        const label = state.listening ? "JARVIS DİNLİYOR..." :
+                      state.busy ? "JARVIS İŞLİYOR..." :
+                      state.speaking ? "JARVIS KONUŞUYOR..." : "JARVIS HAZIR";
+        els.statusText.textContent = label;
+        els.modalStatusText.textContent = label;
+      }
+
+      // Speech Synthesis (picks Turkish voice + avoids Chrome cancel-drop bug)
+      function pickTurkishVoice() {
+        try {
+          const voices = window.speechSynthesis.getVoices() || [];
+          return voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("tr")) || null;
+        } catch (e) { return null; }
+      }
+      let speakTimer = null;
+      function speak(text) {
+        if (!state.voiceOut || !("speechSynthesis" in window)) return;
+        try {
+          clearTimeout(speakTimer);
+          window.speechSynthesis.cancel();
+          speakTimer = setTimeout(() => {
+            const utter = new SpeechSynthesisUtterance(text.replace(/[*_`#📚]/g, ""));
+            utter.lang = "tr-TR";
+            const trVoice = pickTurkishVoice();
+            if (trVoice) utter.voice = trVoice;
+            utter.rate = 1.02;
+            utter.pitch = 0.96;
+            utter.onstart = () => { state.speaking = true; syncStatusLabel(); };
+            utter.onend = () => { state.speaking = false; syncStatusLabel(); };
+            utter.onerror = () => { state.speaking = false; syncStatusLabel(); };
+            window.speechSynthesis.speak(utter);
+          }, 80);
+        } catch (e) {}
+      }
+
+      // Chat
+      function addMessage(sender, text) {
+        const time = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+        state.messages.push({ id: makeId(), sender, text, time });
+        if (state.messages.length > MAX_MESSAGES) {
+          state.messages = state.messages.slice(-MAX_MESSAGES);
+        }
+        renderChat();
+        if (sender === "jarvis") {
+          const shortText = text.length > 130 ? text.slice(0, 127) + "..." : text;
+          els.jarvisHeadline.textContent = shortText;
+          els.modalCaption.textContent = shortText;
+          playPing();
+          speak(text);
+        }
+      }
+
+      function renderChat() {
+        const itemsHtml = state.messages.map((m) => {
+          const isUser = m.sender === "user";
+          return `
+            <div class="flex ${isUser ? "justify-end" : "justify-start"}">
+              <div class="max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed border ${
+                isUser
+                  ? "bg-slate-800/85 border-white/15 text-slate-100 rounded-br-sm"
+                  : "bg-[color-mix(in_srgb,var(--hud-primary)_11%,transparent)] border-[var(--hud-border)] text-slate-100 rounded-bl-sm"
+              }">
+                <div class="flex items-center gap-2 mb-0.5 text-[10px] font-mono-hud ${isUser ? "text-slate-400 justify-end" : "hud-text"}">
+                  <span>${isUser ? "SİZ" : "JARVIS"}</span>
+                  <span class="opacity-70">${m.time}</span>
+                </div>
+                <div class="whitespace-pre-line break-words">${escapeHtml(m.text)}</div>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        const typingHtml = state.busy ? `
+          <div class="flex justify-start">
+            <div class="rounded-2xl px-3.5 py-2.5 border border-[var(--hud-border)] bg-[color-mix(in_srgb,var(--hud-primary)_8%,transparent)]">
+              <div class="typing-dots"><span></span><span></span><span></span></div>
+            </div>
+          </div>
+        ` : "";
+
+        els.chatLog.innerHTML = itemsHtml + typingHtml;
+        els.msgCount.textContent = `${state.messages.length} mesaj`;
+        els.chatLog.scrollTop = els.chatLog.scrollHeight;
+      }
+
+      // Clock
+      function updateClock() {
+        const now = new Date();
+        els.headerClock.textContent = now.toLocaleTimeString("tr-TR");
+        els.dateDisplay.textContent = now.toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      }
+
+      // Weather
+      const WMO_MAP = {
+        0: ["Açık", "☀️"], 1: ["Çoğunlukla Açık", "🌤️"], 2: ["Parçalı Bulutlu", "⛅"],
+        3: ["Kapalı", "☁️"], 45: ["Sisli", "🌫️"], 48: ["Kırağılı Sis", "🌫️"],
+        51: ["Hafif Çisenti", "🌦️"], 53: ["Çisenti", "🌦️"], 55: ["Yoğun Çisenti", "🌧️"],
+        56: ["Dondurucu Çisenti", "🌧️"], 57: ["Yoğun Dond. Çisenti", "🌧️"],
+        61: ["Hafif Yağmur", "🌧️"], 63: ["Yağmurlu", "🌧️"], 65: ["Şiddetli Yağmur", "⛈️"],
+        66: ["Dondurucu Yağmur", "🌧️"], 67: ["Şiddetli Dond. Yağmur", "⛈️"],
+        71: ["Hafif Kar", "🌨️"], 73: ["Karlı", "❄️"], 75: ["Yoğun Kar", "❄️"], 77: ["Kar Tanesi", "🌨️"],
+        80: ["Hafif Sağanak", "🌦️"], 81: ["Sağanak", "🌧️"], 82: ["Şiddetli Sağanak", "⛈️"],
+        85: ["Kar Sağanağı", "🌨️"], 86: ["Yoğun Kar Sağanağı", "❄️"],
+        95: ["Fırtına", "⛈️"], 96: ["Dolulu Fırtına", "⛈️"], 99: ["Şiddetli Dolulu Fırtına", "⛈️"]
+      };
+
+      async function fetchWeather(cityName) {
+        const targetCity = (cityName || state.weather.city || "Şanlıurfa").trim();
+        els.refreshWeatherBtn.disabled = true;
+        els.weatherDesc.textContent = "Güncelleniyor...";
+        try {
+          let lat = 37.1674, lon = 38.7955, resolvedName = "Şanlıurfa";
+          const lowCity = targetCity.toLocaleLowerCase("tr-TR");
+          if (lowCity !== "şanlıurfa" && lowCity !== "sanliurfa") {
+            const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(targetCity)}&count=1&language=tr`);
+            if (!geoRes.ok) throw new Error("Geo " + geoRes.status);
+            const geoData = await geoRes.json();
+            if (!geoData.results || !geoData.results.length) {
+              els.weatherDesc.textContent = "Şehir bulunamadı";
+              return null;
+            }
+            lat = geoData.results[0].latitude;
+            lon = geoData.results[0].longitude;
+            resolvedName = geoData.results[0].name;
+          }
+          const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&timezone=auto`);
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const data = await res.json();
+          const temp = Math.round(data.current.temperature_2m);
+          const info = WMO_MAP[data.current.weather_code] || ["Bilinmiyor", "🌡️"];
+          state.weather = { city: resolvedName, temp, desc: info[0], icon: info[1] };
+          els.weatherCityLabel.textContent = resolvedName.toLocaleUpperCase("tr-TR");
+          els.weatherTemp.textContent = `${temp}°C`;
+          els.weatherDesc.textContent = info[0];
+          els.weatherIcon.textContent = info[1];
+          return state.weather;
+        } catch (e) {
+          els.weatherTemp.textContent = "--°C";
+          els.weatherDesc.textContent = "Bağlantı yok";
+          els.weatherIcon.textContent = "📡";
+          return null;
+        } finally {
+          els.refreshWeatherBtn.disabled = false;
+        }
+      }
+
+      // Drift-Free Timer
+      function formatTimer(sec) {
+        return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+      }
+      function renderTimer() {
+        els.timerDisplay.textContent = formatTimer(state.timerSeconds);
+        els.timerToggleBtn.textContent = state.timerRunning ? "DURAKLAT" : "BAŞLAT";
+        const pct = state.timerTotal > 0 ? Math.max(0, Math.min(100, ((state.timerTotal - state.timerSeconds) / state.timerTotal) * 100)) : 0;
+        els.timerProgress.style.width = `${pct}%`;
+      }
+      function setTimer(seconds) {
+        clearInterval(state.timerInterval);
+        state.timerRunning = false;
+        const clean = Math.max(0, Math.floor(seconds));
+        state.timerSeconds = clean;
+        state.timerTotal = clean;
+        state.timerEndTime = 0;
+        renderTimer();
+      }
+      function startTimer() {
+        if (state.timerSeconds <= 0) { showToast("Önce bir süre seçin."); return; }
+        clearInterval(state.timerInterval);
+        state.timerRunning = true;
+        state.timerEndTime = Date.now() + state.timerSeconds * 1000;
+        renderTimer();
+        state.timerInterval = setInterval(() => {
+          const remaining = Math.max(0, Math.ceil((state.timerEndTime - Date.now()) / 1000));
+          state.timerSeconds = remaining;
+          if (remaining <= 0) {
+            state.timerRunning = false;
+            clearInterval(state.timerInterval);
+            renderTimer();
+            playAlarm();
+            showToast("⏰ Zamanlayıcı tamamlandı!");
+            addMessage("jarvis", "Efendim, kurduğunuz zamanlayıcı süresi doldu.");
+          } else {
+            renderTimer();
+          }
+        }, 250);
+      }
+      function toggleTimer() {
+        if (state.timerRunning) {
+          state.timerSeconds = Math.max(0, Math.ceil((state.timerEndTime - Date.now()) / 1000));
+          clearInterval(state.timerInterval);
+          state.timerRunning = false;
+          renderTimer();
+        } else {
+          startTimer();
+        }
+      }
+
+      // Tasks & Notes
+      function renderTasks() {
+        const done = state.tasks.filter((t) => t.done).length;
+        els.taskCount.textContent = `${done}/${state.tasks.length}`;
+        if (!state.tasks.length) {
+          els.taskList.innerHTML = `<li class="text-slate-400 text-center py-2.5 font-mono-hud text-[11px]">Görev yok</li>`;
+          return;
+        }
+        els.taskList.innerHTML = state.tasks.map((t) => {
+          const sid = escapeHtml(t.id);
+          return `
+            <li class="flex items-center gap-2 bg-slate-950/60 border border-white/5 rounded-lg px-2.5 py-1.5">
+              <input type="checkbox" data-task-toggle="${sid}" ${t.done ? "checked" : ""} aria-label="Görevi tamamla" class="accent-sky-400 cursor-pointer" />
+              <span class="flex-1 truncate ${t.done ? "line-through text-slate-400" : "text-slate-100"}">${escapeHtml(t.text)}</span>
+              <button type="button" data-task-del="${sid}" class="text-slate-400 hover:text-rose-400 font-bold px-1" aria-label="Görevi sil" title="Sil">×</button>
+            </li>
+          `;
+        }).join("");
+      }
+      function addTask(text) {
+        const clean = text.trim();
+        if (!clean) { showToast("Görev metni boş olamaz."); return false; }
+        state.tasks.unshift({ id: makeId(), text: clean, done: false });
+        saveStorage(STORAGE_KEYS.tasks, state.tasks);
+        renderTasks();
+        playTone(620, 0.05);
+        return true;
+      }
+
+      function renderNotes() {
+        els.noteCount.textContent = `${state.notes.length}`;
+        if (!state.notes.length) {
+          els.noteList.innerHTML = `<li class="text-slate-400 text-center py-2.5 font-mono-hud text-[11px]">Not yok</li>`;
+          return;
+        }
+        els.noteList.innerHTML = state.notes.map((n) => {
+          const sid = escapeHtml(n.id);
+          return `
+            <li class="flex items-start gap-1.5 bg-slate-950/60 border border-white/5 rounded-lg px-2.5 py-1.5">
+              <span class="flex-1 text-slate-100 break-words leading-snug">${escapeHtml(n.text)}</span>
+              <button type="button" data-note-copy="${sid}" class="text-slate-400 hover:text-[var(--hud-primary)] text-[10px] px-1 shrink-0" aria-label="Notu kopyala" title="Kopyala">📋</button>
+              <button type="button" data-note-del="${sid}" class="text-slate-400 hover:text-rose-400 font-bold px-1 shrink-0" aria-label="Notu sil" title="Sil">×</button>
+            </li>
+          `;
+        }).join("");
+      }
+      function addNote(text) {
+        const clean = text.trim();
+        if (!clean) { showToast("Not metni boş olamaz."); return false; }
+        state.notes.unshift({ id: makeId(), text: clean });
+        saveStorage(STORAGE_KEYS.notes, state.notes);
+        renderNotes();
+        playTone(720, 0.05);
+        return true;
+      }
+
+      // Budget
+      function renderBudget() {
+        let income = 0, expense = 0;
+        state.budget.forEach((b) => { if (b.type === "income") income += b.amount; else expense += b.amount; });
+        els.budgetBalance.textContent = fmtCurrency(income - expense);
+        els.budgetIncomeSum.textContent = "+" + fmtCurrency(income);
+        els.budgetExpenseSum.textContent = "-" + fmtCurrency(expense);
+
+        if (!state.budget.length) {
+          els.budgetList.innerHTML = `<li class="text-slate-400 text-center py-2.5 font-mono-hud text-[11px]">Kayıt yok</li>`;
+          return;
+        }
+        els.budgetList.innerHTML = state.budget.map((b) => {
+          const sid = escapeHtml(b.id);
+          return `
+            <li class="flex items-center gap-2 bg-slate-950/60 border border-white/5 rounded-lg px-2.5 py-1.5">
+              <span class="flex-1 truncate text-slate-100">${escapeHtml(b.label)}</span>
+              <span class="font-mono-hud text-[11px] ${b.type === "income" ? "text-emerald-400" : "text-rose-400"}">${b.type === "income" ? "+" : "-"}${fmtCurrency(b.amount)}</span>
+              <button type="button" data-budget-del="${sid}" class="text-slate-400 hover:text-rose-400 font-bold px-1" aria-label="Bütçe kaydını sil" title="Sil">×</button>
+            </li>
+          `;
+        }).join("");
+      }
+      function addBudget(label, rawAmount, type) {
+        const cleanLabel = String(label || "").trim();
+        const val = parseTrNumber(rawAmount);
+        if (!cleanLabel) { showToast("Açıklama boş olamaz."); return false; }
+        if (!Number.isFinite(val) || val <= 0) { showToast("Geçerli bir pozitif tutar girin."); return false; }
+        state.budget.unshift({ id: makeId(), label: cleanLabel, amount: val, type: type === "income" ? "income" : "expense" });
+        saveStorage(STORAGE_KEYS.budget, state.budget);
+        renderBudget();
+        playTone(type === "income" ? 820 : 480, 0.06);
+        return true;
+      }
+
+      // Health
+      function analyzeBmi(hRaw, wRaw) {
+        const h = parseTrNumber(hRaw), w = parseTrNumber(wRaw);
+        if (!Number.isFinite(h) || !Number.isFinite(w) || h <= 0 || w <= 0) return null;
+        const m = h / 100;
+        const bmi = w / (m * m);
+        const cat = bmi < 18.5 ? "Zayıf" : bmi < 25 ? "Normal" : bmi < 30 ? "Fazla Kilolu" : "Obez";
+        return { bmi: bmi.toLocaleString("tr-TR", { maximumFractionDigits: 1 }), cat, waterL: (w * 0.033).toLocaleString("tr-TR", { maximumFractionDigits: 2 }) };
+      }
+
+      function stopBreath() {
+        state.breathRunning = false;
+        clearTimeout(state.breathTimeout);
+        els.breathOrb.style.transform = "scale(1)";
+        els.breathText.textContent = "Hazır";
+        els.breathToggleBtn.textContent = "BAŞLAT";
+      }
+      function runBreathCycle() {
+        if (!state.breathRunning) return;
+        els.breathText.textContent = "Nefes AL (4 sn)";
+        els.breathOrb.style.transform = "scale(1.38)";
+        state.breathTimeout = setTimeout(() => {
+          if (!state.breathRunning) return;
+          els.breathText.textContent = "TUT (7 sn)";
+          state.breathTimeout = setTimeout(() => {
+            if (!state.breathRunning) return;
+            els.breathText.textContent = "Yavaşça VER (8 sn)";
+            els.breathOrb.style.transform = "scale(0.82)";
+            state.breathTimeout = setTimeout(runBreathCycle, 8000);
+          }, 7000);
+        }, 4000);
+      }
+
+      // Converter & Tools
+      function convertUnit(rawVal, type) {
+        const n = parseTrNumber(rawVal);
+        if (!Number.isFinite(n)) return null;
+        const map = {
+          "km-mi": `${(n * 0.621371).toLocaleString("tr-TR", { maximumFractionDigits: 3 })} mil`,
+          "mi-km": `${(n / 0.621371).toLocaleString("tr-TR", { maximumFractionDigits: 3 })} km`,
+          "kg-lb": `${(n * 2.20462).toLocaleString("tr-TR", { maximumFractionDigits: 3 })} lb`,
+          "lb-kg": `${(n / 2.20462).toLocaleString("tr-TR", { maximumFractionDigits: 3 })} kg`,
+          "c-f": `${(n * 9 / 5 + 32).toLocaleString("tr-TR", { maximumFractionDigits: 1 })} °F`,
+          "f-c": `${((n - 32) * 5 / 9).toLocaleString("tr-TR", { maximumFractionDigits: 1 })} °C`
+        };
+        return map[type] || null;
+      }
+
+      const MINI_DICT = {
+        "merhaba": "hello", "günaydın": "good morning", "iyi akşamlar": "good evening", "iyi geceler": "good night",
+        "teşekkür ederim": "thank you", "teşekkürler": "thanks", "lütfen": "please", "evet": "yes", "hayır": "no",
+        "su": "water", "yemek": "food", "yardım": "help", "nasılsın": "how are you", "hello": "merhaba",
+        "thank you": "teşekkür ederim", "thanks": "teşekkürler", "please": "lütfen", "good morning": "günaydın"
+      };
+
+      // CSPRNG Password Generator
+      function generatePassword(len = 16) {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*()-_=+";
+        const size = Math.max(8, Math.min(32, parseInt(len, 10) || 16));
+        let pwd = "";
+        if (window.crypto && crypto.getRandomValues) {
+          const arr = new Uint32Array(size);
+          crypto.getRandomValues(arr);
+          for (let i = 0; i < size; i++) pwd += chars[arr[i] % chars.length];
+        } else {
+          for (let i = 0; i < size; i++) pwd += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return pwd;
+      }
+
+      function splitDecisionOptions(raw) {
+        return String(raw || "").split(/[,/]|\bveya\b/i).map((s) => s.trim()).filter(Boolean);
+      }
+
+      function switchLifeTab(tab) {
+        document.querySelectorAll(".life-tab-pane").forEach((p) => p.classList.add("hidden"));
+        const target = document.getElementById(`tab-${tab}`);
+        if (target) target.classList.remove("hidden");
+        document.querySelectorAll(".life-tab-btn").forEach((b) => {
+          const active = b.getAttribute("data-life-tab") === tab;
+          b.classList.toggle("hud-btn-solid", active);
+          b.classList.toggle("hud-btn", !active);
+          b.setAttribute("aria-selected", active ? "true" : "false");
+        });
+      }
+
+      function setMode(mode) {
+        if (!["normal", "focus", "alert"].includes(mode)) return;
+        state.mode = mode;
+        document.body.setAttribute("data-mode", mode);
+        state.hudPrimary = getComputedStyle(document.body).getPropertyValue("--hud-primary").trim() || "#38bdf8";
+        saveStorage(STORAGE_KEYS.mode, mode);
+        document.querySelectorAll(".mode-btn").forEach((btn) => {
+          const active = btn.getAttribute("data-mode-btn") === mode;
+          btn.classList.toggle("hud-btn-solid", active);
+          btn.classList.toggle("hud-btn", !active);
+        });
+        playTone(mode === "alert" ? 320 : mode === "focus" ? 560 : 780, 0.1, "triangle", 0.05);
+      }
+
+      function updateAiBadge() {
+        els.aiBadgeText.textContent = state.apiKey ? "GEMINI BAĞLI" : "YEREL ZEKÂ";
+      }
+
+      // Live APIs (MyMemory + Wikipedia TR/EN + Gemini with History & systemInstruction)
+      async function translateLive(text, langPair = "tr|en") {
+        try {
+          const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${langPair}`);
+          if (!res.ok) throw new Error("TR " + res.status);
+          const data = await res.json();
+          const out = data?.responseData?.translatedText;
+          return out ? out.trim() : null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      async function searchWikipedia(query, lang = "tr") {
+        try {
+          const cleaned = query
+            .replace(/(^|\s)(nedir|kimdir|nerededir|ne demek|hakkında bilgi|anlat|kim|nerede|nasıl çalışır|bana)(?=$|\s|[?!.,])/gi, " ")
+            .replace(/[?!.,]/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+          if (!cleaned || cleaned.length < 2) return null;
+          const sUrl = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(cleaned)}&utf8=&format=json&origin=*&srlimit=1`;
+          const sRes = await fetch(sUrl);
+          if (!sRes.ok) return null;
+          const sData = await sRes.json();
+          const title = sData?.query?.search?.[0]?.title;
+          if (!title) return null;
+          const sumUrl = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`;
+          const sumRes = await fetch(sumUrl);
+          if (!sumRes.ok) return null;
+          const sumData = await sumRes.json();
+          if (sumData?.extract) {
+            const text = sumData.extract.length > 420 ? sumData.extract.slice(0, 417) + "..." : sumData.extract;
+            return { title: sumData.title || title, text };
+          }
+          return null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      async function askGemini(prompt, keyOverride, modelOverride) {
+        const key = (keyOverride !== undefined ? keyOverride : state.apiKey).trim();
+        const model = modelOverride || state.model || "gemini-2.0-flash";
+        if (!key) return { ok: false, noKey: true, error: "API anahtarı yok." };
+
+        const history = state.messages
+          .slice(-12)
+          .filter((m) => m.id !== "init")
+          .map((m) => ({
+            role: m.sender === "user" ? "user" : "model",
+            parts: [{ text: m.text }]
+          }));
+
+        if (!history.length || history[history.length - 1].role !== "user") {
+          history.push({ role: "user", parts: [{ text: prompt }] });
+        }
+
+        try {
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": key
+            },
+            body: JSON.stringify({
+              systemInstruction: {
+                parts: [{ text: "Sen JARVIS'sin: zeki, kibar, çözüm odaklı, net konuşan Türkçe kişisel yapay zeka asistanısın. Kısa ve faydalı yanıt ver." }]
+              },
+              contents: history
+            })
+          });
+          if (!res.ok) {
+            const errMap = {
+              400: "Geçersiz istek veya API anahtarı biçimi (400).",
+              401: "Yetkisiz erişim — API anahtarınız geçersiz (401).",
+              403: "API anahtarı erişim iznine sahip değil (403).",
+              404: `Seçili model bulunamadı: ${model} (404).`,
+              429: "İstek limiti aşıldı, biraz bekleyip tekrar deneyin (429)."
+            };
+            return { ok: false, error: errMap[res.status] || `Gemini API hatası (${res.status}).` };
+          }
+          const data = await res.json();
+          const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!reply) return { ok: false, error: "Model boş yanıt döndürdü." };
+          return { ok: true, text: reply.trim() };
+        } catch (e) {
+          return { ok: false, error: "Ağ hatası: Gemini API'ye ulaşılamadı." };
+        }
+      }
+
+      // Telemetry
+      function drawTelemetry() {
+        const canvas = els.telemetryCanvas;
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const tw = Math.round(rect.width * dpr);
+        const th = Math.round(rect.height * dpr);
+        if (canvas.width !== tw || canvas.height !== th) {
+          canvas.width = tw;
+          canvas.height = th;
+        }
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const w = rect.width, h = rect.height;
+        const primary = state.hudPrimary;
+        ctx.clearRect(0, 0, w, h);
+        ctx.strokeStyle = "rgba(148,163,184,0.12)";
+        ctx.lineWidth = 1;
+        for (let i = 1; i <= 3; i++) {
+          ctx.beginPath(); ctx.moveTo(0, (h / 4) * i); ctx.lineTo(w, (h / 4) * i); ctx.stroke();
+        }
+        const pts = state.telemetry, step = w / (pts.length - 1);
+        ctx.beginPath();
+        pts.forEach((v, i) => {
+          const x = i * step, y = h - (v / 100) * (h - 10) - 5;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = primary; ctx.lineWidth = 2; ctx.stroke();
+        ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, hexToRgba(primary, 0.28)); grad.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = grad; ctx.fill();
+      }
+      function tickTelemetry() {
+        const last = state.telemetry[state.telemetry.length - 1];
+        const next = Math.max(12, Math.min(88, last + (Math.random() - 0.48) * 18));
+        state.telemetry.shift(); state.telemetry.push(next);
+        els.cpuStat.textContent = `${Math.round(next)}%`;
+        els.memStat.textContent = `${Math.round(42 + Math.sin(Date.now() / 5000) * 6 + Math.random() * 2)}%`;
+        els.netStat.textContent = `${Math.round(18 + Math.random() * 14)} ms`;
+        drawTelemetry();
+      }
+
+      // Modal Helpers (with Esc & focus restore)
+      function openModal(modalEl) {
+        state.lastFocusedEl = document.activeElement;
+        modalEl.classList.remove("hidden");
+        const firstFocusable = modalEl.querySelector("button, input, select");
+        if (firstFocusable) firstFocusable.focus();
+      }
+      function closeHoloModal() {
+        state.modalOpen = false;
+        els.holoModal.classList.add("hidden");
+        resetPointerTilt();
+        if (state.lastFocusedEl && state.lastFocusedEl.focus) state.lastFocusedEl.focus();
+      }
+      function closeAiModal() {
+        els.aiSettingsModal.classList.add("hidden");
+        if (state.lastFocusedEl && state.lastFocusedEl.focus) state.lastFocusedEl.focus();
+      }
+
+      // Command Processing
+      function setBusy(busy) {
+        state.busy = busy;
+        els.cmdSubmitBtn.disabled = busy;
+        syncStatusLabel();
+        renderChat();
+      }
+
+      async function processCommand(raw) {
+        if (state.busy) return;
+        const input = String(raw || "").trim();
+        if (!input) return;
+        addMessage("user", input);
+
+        // Strip optional wake word prefix ("jarvis, ...")
+        const stripped = input.replace(/^(?:hey\s+)?jarvis[,:\s]+/i, "").trim();
+        const cmdText = stripped || input;
+        const low = cmdText.toLocaleLowerCase("tr-TR");
+
+        // Strictly anchored greeting check
+        if (/^(merhaba|selam|hey|jarvis|günaydın|iyi akşamlar|iyi geceler)[!.?, ]*$/.test(low)) {
+          addMessage("jarvis", "Emrinizdeyim efendim. Sağlık, finans, planlama, çeviri veya araştırmak istediğiniz her konuda hazırım.");
+          return;
+        }
+
+        if (/(yardım|neler yapabilirsin|komutlar)/.test(low)) {
+          addMessage("jarvis",
+            "JARVIS v4.0 Yetenekleri:\n" +
+            "• Hologram: küre / dalga / matris modu, tam ekran hologram\n" +
+            "• Zaman & Odak: saat kaç, 5 dk sayaç kur, pomodoro başlat\n" +
+            "• Hava: hava durumu, hava İstanbul (tüm şehirler)\n" +
+            "• Planlama: görev ekle: ..., not al: ..., görevlerim\n" +
+            "• Finans: kdv hesapla 1.000, gider ekle: kahve 85, gelir ekle: maaş 25.000\n" +
+            "• Sağlık: su ihtiyacı 72,5 kg, nefes egzersizi\n" +
+            "• Araçlar: 10 km mil, çevir: ..., karar ver: çay, kahve, şifre üret, hesapla 25*8\n" +
+            "• Bilgi: Herhangi bir soruyu Vikipedi (TR/EN) üzerinden araştırır; ⚙️ ile Gemini bağlanabilir."
+          );
+          return;
+        }
+
+        // Hologram & Protocol
+        if (/(tam ekran hologram|hologramı büyüt|hologram aç)/.test(low)) {
+          state.modalOpen = true; openModal(els.holoModal);
+          addMessage("jarvis", "JARVIS tam ekran holografik projeksiyonu açıldı.");
+          return;
+        }
+        if (/(küre mod|nöral küre)/.test(low)) { setHoloMode("sphere"); addMessage("jarvis", "Nöral küre modu aktif."); return; }
+        if (/(dalga mod|ses dalga)/.test(low)) { setHoloMode("wave"); addMessage("jarvis", "Dalga formu modu aktif."); return; }
+        if (/(matris mod|matrix mod)/.test(low)) { setHoloMode("matrix"); addMessage("jarvis", "Matris veri akışı modu aktif."); return; }
+        if (/(alarm mod|kırmızı mod|savaş mod)/.test(low)) { setMode("alert"); addMessage("jarvis", "Kırmızı alarm protokolü devrede."); return; }
+        if (/(odak mod|çalışma mod|yeşil mod)/.test(low)) { setMode("focus"); addMessage("jarvis", "Odak protokolü aktif."); return; }
+        if (/(normal mod|varsayılan mod|mavi mod)/.test(low)) { setMode("normal"); addMessage("jarvis", "Standart protokol moduna dönüldü."); return; }
+
+        // Timer & Pomodoro
+        if (/pomodoro/.test(low)) {
+          setTimer(1500); startTimer(); setMode("focus");
+          addMessage("jarvis", "25 dakikalık Pomodoro odak oturumu başlatıldı.");
+          return;
+        }
+        const timerMatch = low.match(/(\d+)\s*(dk|dakika|sn|saniye)/);
+        if (timerMatch && /(sayaç|zamanlayıcı|geri sayım|kur|başlat|ayar)/.test(low)) {
+          const val = parseInt(timerMatch[1], 10);
+          const secs = timerMatch[2].startsWith("d") ? val * 60 : val;
+          setTimer(secs); startTimer();
+          addMessage("jarvis", `${val} ${timerMatch[2].startsWith("d") ? "dakikalık" : "saniyelik"} zamanlayıcı başlatıldı.`);
+          return;
+        }
+
+        // Finance
+        const kdvMatch = low.match(/kdv(?:\s+hesapla)?\s+([\d.,]+)/);
+        if (kdvMatch) {
+          const base = parseTrNumber(kdvMatch[1]);
+          if (Number.isFinite(base) && base >= 0) {
+            const kdv = base * 0.2;
+            addMessage("jarvis", `${fmtCurrency(base)} için %20 KDV: ${fmtCurrency(kdv)}\nKDV Dahil Toplam: ${fmtCurrency(base + kdv)}`);
+            return;
+          }
+        }
+        const expMatch = cmdText.match(/(?:gider ekle|harcama)[:\s]+(.+?)\s+([\d.,]+)\s*₺?$/i);
+        if (expMatch) {
+          if (addBudget(expMatch[1], expMatch[2], "expense")) {
+            switchLifeTab("finance");
+            addMessage("jarvis", `Gider kaydedildi: ${expMatch[1].trim()} (-${fmtCurrency(parseTrNumber(expMatch[2]))}).`);
+          } else {
+            addMessage("jarvis", "Geçerli bir açıklama ve pozitif tutar girin.");
+          }
+          return;
+        }
+        const incMatch = cmdText.match(/(?:gelir ekle)[:\s]+(.+?)\s+([\d.,]+)\s*₺?$/i);
+        if (incMatch) {
+          if (addBudget(incMatch[1], incMatch[2], "income")) {
+            switchLifeTab("finance");
+            addMessage("jarvis", `Gelir kaydedildi: ${incMatch[1].trim()} (+${fmtCurrency(parseTrNumber(incMatch[2]))}).`);
+          } else {
+            addMessage("jarvis", "Geçerli bir açıklama ve pozitif tutar girin.");
+          }
+          return;
+        }
+
+        // Health
+        const waterMatch = low.match(/su(?:\s+ihtiyacı)?(?:\s+hesapla)?\s+([\d.,]+)\s*kg/);
+        if (waterMatch) {
+          const kg = parseTrNumber(waterMatch[1]);
+          if (Number.isFinite(kg) && kg > 0) {
+            addMessage("jarvis", `${kg.toLocaleString("tr-TR")} kg için önerilen günlük su ihtiyacı yaklaşık ${(kg * 0.033).toLocaleString("tr-TR", { maximumFractionDigits: 2 })} litredir.`);
+            return;
+          }
+        }
+        if (/nefes egzersiz/.test(low)) {
+          switchLifeTab("health");
+          if (!state.breathRunning) { state.breathRunning = true; els.breathToggleBtn.textContent = "DURDUR"; runBreathCycle(); }
+          addMessage("jarvis", "4-7-8 nefes egzersizi rehberi başlatıldı. Sağdaki Sağlık sekmesinden takip edebilirsiniz.");
+          return;
+        }
+
+        // Unit conversion
+        const convMatch = low.match(/([\d.,]+)\s*(km|mil|kg|lb|c|f)\s+(km|mil|kg|lb|c|f)/);
+        if (convMatch) {
+          const res = convertUnit(convMatch[1], `${convMatch[2]}-${convMatch[3]}`);
+          if (res) { addMessage("jarvis", `${convMatch[1]} ${convMatch[2]} = ${res}`); return; }
+        }
+
+        // Decision maker
+        const decMatch = cmdText.match(/(?:karar ver|seç)[:\s]+(.+)/i);
+        if (decMatch) {
+          const opts = splitDecisionOptions(decMatch[1]);
+          if (opts.length >= 2) {
+            addMessage("jarvis", `Seçenekler arasından önerim: ${opts[Math.floor(Math.random() * opts.length)]}`);
+            return;
+          }
+        }
+
+        // Tasks & Notes
+        const taskMatch = cmdText.match(/(?:görev ekle|hatırlatıcı ekle|yapılacak ekle)[:\s]+(.+)/i);
+        if (taskMatch) {
+          if (addTask(taskMatch[1])) { switchLifeTab("life"); addMessage("jarvis", `Görev eklendi: "${taskMatch[1].trim()}"`); }
+          return;
+        }
+        if (/(görevlerim|görevleri göster|yapılacaklar)/.test(low)) {
+          if (!state.tasks.length) addMessage("jarvis", "Görev listeniz boş efendim.");
+          else addMessage("jarvis", "Aktif görevleriniz:\n" + state.tasks.map((t, i) => `${i + 1}. [${t.done ? "✓" : " "}] ${t.text}`).join("\n"));
+          return;
+        }
+        const noteMatch = cmdText.match(/^(?:not al|not ekle)[:\s]+(.+)/i);
+        if (noteMatch) {
+          if (addNote(noteMatch[1])) { switchLifeTab("life"); addMessage("jarvis", `Not kaydedildi: "${noteMatch[1].trim()}"`); }
+          return;
+        }
+
+        // Time / Date
+        if (/(saat kaç|saati söyle|^saat$)/.test(low)) {
+          addMessage("jarvis", `Şu an saat ${new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}, efendim.`); return;
+        }
+        if (/(tarih|bugün günlerden ne|hangi gündeyiz)/.test(low)) {
+          addMessage("jarvis", `Bugün ${new Date().toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.`); return;
+        }
+
+        // Fun & Security
+        if (/(şifre üret|parola üret|rastgele şifre)/.test(low)) {
+          const p = generatePassword(els.pwdLenRange.value); els.pwdOutput.value = p;
+          addMessage("jarvis", `Güçlü şifreniz hazır:\n${p}`); return;
+        }
+        if (/zar at/.test(low)) { addMessage("jarvis", `Zar sonucu: ${Math.floor(Math.random() * 6) + 1}.`); return; }
+        if (/yazı tura/.test(low)) { addMessage("jarvis", `Sonuç: ${Math.random() < 0.5 ? "Yazı" : "Tura"}.`); return; }
+        if (/motivasyon/.test(low)) {
+          const quotes = [
+            "Büyük işler küçük ama tutarlı adımlarla başlar. Bugün bir adım daha at!",
+            "Mükemmel anı bekleme; bulunduğun yerde, elindekiyle başla.",
+            "Disiplin, hedef ile başarı arasındaki köprüdür."
+          ];
+          addMessage("jarvis", quotes[Math.floor(Math.random() * quotes.length)]); return;
+        }
+        if (/(espri|şaka|fıkra|güldür)/.test(low)) {
+          const jokes = [
+            "Yazılımcılar neden karanlığı sever? Çünkü ışık böcekleri çeker!",
+            "Holografik devrelerim soğuk ama esprilerim her zaman sıcak efendim.",
+            "Bir yapay zeka kafeye girmiş ve 'Bana bir fincan sıfır-bir' demiş."
+          ];
+          addMessage("jarvis", jokes[Math.floor(Math.random() * jokes.length)]); 
