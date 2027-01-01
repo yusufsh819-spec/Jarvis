@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="tr">
 <head>
@@ -363,9 +362,13 @@
             Merhaba efendim. Sağlık, finans, eğitim, planlama ve günlük yaşam dahil her konuda yardıma hazırım.
           </p>
           <div class="flex items-center gap-2 shrink-0 justify-center sm:justify-end">
-            <button id="micBtn" type="button" class="hud-btn-solid px-4 py-2 rounded-xl text-xs font-mono-hud flex items-center gap-1.5">
+            <button id="micBtn" type="button" class="hud-btn-solid px-3.5 py-2 rounded-xl text-xs font-mono-hud flex items-center gap-1.5">
               <span id="micIcon">🎙️</span>
               <span id="micLabel">SESLİ KOMUT</span>
+            </button>
+            <button id="handsFreeBtn" type="button" class="hud-btn px-3 py-2 rounded-xl text-xs font-mono-hud flex items-center gap-1" title="Sürekli karşılıklı sesli sohbet">
+              <span id="handsFreeDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+              <span id="handsFreeLabel">CANLI</span>
             </button>
             <button id="clearChatBtn" type="button" class="hud-btn px-3 py-2 rounded-xl text-xs font-mono-hud">TEMİZLE</button>
           </div>
@@ -384,6 +387,8 @@
         <!-- Single-row scrollable Quick Chips -->
         <div class="flex gap-1.5 mb-2.5 overflow-x-auto hud-scroll pb-1">
           <button type="button" class="quick-chip shrink-0 hud-btn px-2.5 py-1 rounded-full text-[11px]">Yardım</button>
+          <button type="button" class="quick-chip shrink-0 hud-btn px-2.5 py-1 rounded-full text-[11px]">YouTube aç</button>
+          <button type="button" class="quick-chip shrink-0 hud-btn px-2.5 py-1 rounded-full text-[11px]">Google aç</button>
           <button type="button" class="quick-chip shrink-0 hud-btn px-2.5 py-1 rounded-full text-[11px]">Göbeklitepe nedir?</button>
           <button type="button" class="quick-chip shrink-0 hud-btn px-2.5 py-1 rounded-full text-[11px]">Hava İstanbul</button>
           <button type="button" class="quick-chip shrink-0 hud-btn px-2.5 py-1 rounded-full text-[11px]">Pomodoro başlat</button>
@@ -601,9 +606,9 @@
 
       <label class="block text-[11px] font-mono-hud hud-accent-text mb-1" for="geminiModelSelect">Model</label>
       <select id="geminiModelSelect" class="w-full bg-slate-950/85 border border-[var(--hud-border)] rounded-xl px-3 py-2 text-xs text-slate-100 mb-3">
-        <option value="gemini-2.0-flash">gemini-2.0-flash (Hızlı)</option>
-        <option value="gemini-2.5-flash">gemini-2.5-flash (Dengeli)</option>
+        <option value="gemini-2.5-flash">gemini-2.5-flash (Önerilen • Hızlı)</option>
         <option value="gemini-2.5-pro">gemini-2.5-pro (Gelişmiş)</option>
+        <option value="gemini-2.0-flash">gemini-2.0-flash (Eski)</option>
       </select>
 
       <label class="block text-[11px] font-mono-hud hud-accent-text mb-1" for="geminiKeyInput">Gemini API Anahtarı</label>
@@ -648,6 +653,7 @@
         sfx: true,
         listening: false,
         speaking: false,
+        handsFree: false,
         busy: false,
         mode: "normal",
         hudPrimary: "#38bdf8",
@@ -672,7 +678,7 @@
         breathRunning: false,
         breathTimeout: null,
         apiKey: "",
-        model: "gemini-2.0-flash",
+        model: "gemini-2.5-flash",
         persistKey: false,
         lastFocusedEl: null
       };
@@ -712,6 +718,9 @@
         statusText: document.getElementById("statusText"),
         jarvisHeadline: document.getElementById("jarvisHeadline"),
         micBtn: document.getElementById("micBtn"),
+        handsFreeBtn: document.getElementById("handsFreeBtn"),
+        handsFreeDot: document.getElementById("handsFreeDot"),
+        handsFreeLabel: document.getElementById("handsFreeLabel"),
         micLabel: document.getElementById("micLabel"),
         clearChatBtn: document.getElementById("clearChatBtn"),
         chatLog: document.getElementById("chatLog"),
@@ -733,8 +742,7 @@
         persistKeyCheckbox: document.getElementById("persistKeyCheckbox"),
         aiTestStatus: document.getElementById("aiTestStatus"),
         testAiKeyBtn: document.getElementById("testAiKeyBtn"),
-        saveAiKeyBtn: document.getElementById("saveAiKeyBtn"),
-        clearAiKeyBtn: document.getElementById("clearAiKeyBtn"),
+        saveAiKeyBtn: document.getElementById("saveAiKeyBtn"),        clearAiKeyBtn: document.getElementById("clearAiKeyBtn"),
         aiBadgeText: document.getElementById("aiBadgeText"),
         taskForm: document.getElementById("taskForm"),
         taskInput: document.getElementById("taskInput"),
@@ -995,7 +1003,7 @@
         const r = parseInt(h.slice(0, 2), 16);
         const g = parseInt(h.slice(2, 4), 16);
         const b = parseInt(h.slice(4, 6), 16);
-        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+        return `rgba(${r},${g}, ${b},${alpha})`;
       }
 
       function stepSimulation(dt) {
@@ -1167,12 +1175,7 @@
             ctx.stroke();
           }
           ctx.fillStyle = "#ffffff";
-          ctx.font = `700 ${isModal ? 22 : 14}px ui-monospace, monospace`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText("JARVIS", cx, cy);
-        } else {
-          ctx.font = `${isModal ? 13 : 10}px ui-monospace, monospace`;
+          ctx.font = `700 ${isModal ? 22 : 14}px ui-monospace, monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("JARVIS", cx, cy); } else { ctx.font = `${isModal ? 13 : 10}px ui-monospace, monospace`;
           ctx.textAlign = "center";
           MATRIX_COLS.forEach((col) => {
             const px = col.xNorm * w;
@@ -1193,11 +1196,7 @@
           ctx.arc(cx, cy, baseR * 0.54, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillStyle = primary;
-          ctx.font = `700 ${isModal ? 24 : 15}px ui-monospace, monospace`;
-          ctx.textBaseline = "middle";
-          ctx.fillText("JARVIS", cx, cy - 6);
-          ctx.fillStyle = "#bae6fd";
-          ctx.font = `${isModal ? 11 : 9}px ui-monospace, monospace`;
+          ctx.font = `700 ${isModal ? 24 : 15}px ui-monospace, monospace`; ctx.textBaseline = "middle"; ctx.fillText("JARVIS", cx, cy - 6); ctx.fillStyle = "#bae6fd"; ctx.font = `${isModal ? 11 : 9}px ui-monospace, monospace`;
           ctx.fillText("MATRİS AKTİF", cx, cy + 14);
         }
 
@@ -1251,7 +1250,7 @@
         const pt = e.touches && e.touches[0] ? e.touches[0] : e;
         state.pointerX = Math.max(-1, Math.min(1, (pt.clientX - cx) / (rect.width / 2)));
         state.pointerY = Math.max(-1, Math.min(1, (pt.clientY - cy) / (rect.height / 2)));
-        els.holoAngleReadout.textContent = `X: ${(state.pointerY * 25).toFixed(1)}° Y: ${(state.pointerX * 35).toFixed(1)}°`;
+        els.holoAngleReadout.textContent = `X: ${(state.pointerY * 25).toFixed(1)}° Y:${(state.pointerX * 35).toFixed(1)}°`;
       }
 
       function setHoloMode(mode) {
@@ -1312,9 +1311,10 @@
       }
 
       function syncStatusLabel() {
-        const label = state.listening ? "JARVIS DİNLİYOR..." :
+        const label = state.listening ? (state.handsFree ? "CANLI • DİNLİYOR..." : "JARVIS DİNLİYOR...") :
                       state.busy ? "JARVIS İŞLİYOR..." :
-                      state.speaking ? "JARVIS KONUŞUYOR..." : "JARVIS HAZIR";
+                      state.speaking ? "JARVIS KONUŞUYOR..." :
+                      state.handsFree ? "CANLI • HAZIR" : "JARVIS HAZIR";
         els.statusText.textContent = label;
         els.modalStatusText.textContent = label;
       }
@@ -1340,17 +1340,30 @@
             utter.rate = 1.02;
             utter.pitch = 0.96;
             utter.onstart = () => { state.speaking = true; syncStatusLabel(); };
-            utter.onend = () => { state.speaking = false; syncStatusLabel(); };
-            utter.onerror = () => { state.speaking = false; syncStatusLabel(); };
+            utter.onend = () => {
+              state.speaking = false;
+              syncStatusLabel();
+              if (state.handsFree && !state.busy) {
+                setTimeout(() => { if (state.handsFree && !state.listening && !state.speaking) startListeningSafe(); }, 250);
+              }
+            };
+            utter.onerror = () => {
+              state.speaking = false;
+              syncStatusLabel();
+              if (state.handsFree && !state.busy) {
+                setTimeout(() => { if (state.handsFree && !state.listening && !state.speaking) startListeningSafe(); }, 400);
+              }
+            };
             window.speechSynthesis.speak(utter);
           }, 80);
         } catch (e) {}
       }
 
       // Chat
-      function addMessage(sender, text) {
+      function addMessage(sender, text, linkObj) {
         const time = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
-        state.messages.push({ id: makeId(), sender, text, time });
+        const safeLink = linkObj && /^https:\/\//.test(linkObj.url) ? linkObj : null;
+        state.messages.push({ id: makeId(), sender, text, time, link: safeLink });
         if (state.messages.length > MAX_MESSAGES) {
           state.messages = state.messages.slice(-MAX_MESSAGES);
         }
@@ -1379,6 +1392,7 @@
                   <span class="opacity-70">${m.time}</span>
                 </div>
                 <div class="whitespace-pre-line break-words">${escapeHtml(m.text)}</div>
+                ${m.link ? `<a href="${escapeHtml(m.link.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 mt-2 px-3 py-1.5 rounded-lg hud-btn text-xs font-mono-hud">${escapeHtml(m.link.label)} ↗</a>` : ""}
               </div>
             </div>
           `;
@@ -1745,9 +1759,38 @@
         }
       }
 
+      async function fetchAvailableModels(key) {
+        try {
+          const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models", {
+            headers: { "x-goog-api-key": key }
+          });
+          if (!res.ok) return { ok: false, status: res.status };
+          const data = await res.json();
+          const models = (data.models || [])
+            .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+            .map((m) => String(m.name || "").replace(/^models\//, ""))
+            .filter((name) => name && /gemini/i.test(name) && !/embedding|imagen|veo|tts|aqa|robotics/i.test(name));
+          // Prefer latest flash models first
+          models.sort((a, b) => {
+            const score = (n) => (n.includes("flash") ? 0 : 10) + (n.includes("preview") ? 2 : 0) - (parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]) || 0);
+            return score(a) - score(b);
+          });
+          return { ok: true, models };
+        } catch (e) {
+          return { ok: false, status: 0 };
+        }
+      }
+
+      function populateModelSelect(models, selected) {
+        if (!Array.isArray(models) || !models.length) return;
+        const cur = selected && models.includes(selected) ? selected : models[0];
+        els.geminiModelSelect.innerHTML = models.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("");
+        els.geminiModelSelect.value = cur;
+      }
+
       async function askGemini(prompt, keyOverride, modelOverride) {
         const key = (keyOverride !== undefined ? keyOverride : state.apiKey).trim();
-        const model = modelOverride || state.model || "gemini-2.0-flash";
+        const model = modelOverride || state.model || "gemini-2.5-flash";
         if (!key) return { ok: false, noKey: true, error: "API anahtarı yok." };
 
         const history = state.messages
@@ -2035,8 +2078,7 @@
             "Holografik devrelerim soğuk ama esprilerim her zaman sıcak efendim.",
             "Bir yapay zeka kafeye girmiş ve 'Bana bir fincan sıfır-bir' demiş."
           ];
-          addMessage("jarvis", jokes[Math.floor(Math.random() * jokes.length)]); 
- return;
+          addMessage("jarvis", jokes[Math.floor(Math.random() * jokes.length)]); return;
         }
         if (/(sistem durum|tanılama|durum rapor)/.test(low)) {
           addMessage("jarvis", `JARVIS v4.0 tüm modüller nominal. Simüle İşlemci: ${els.cpuStat.textContent}, Bellek: ${els.memStat.textContent}, Görev: ${state.tasks.length}, Not: ${state.notes.length}, Bütçe Kaydı: ${state.budget.length}.`); return;
@@ -2062,9 +2104,43 @@
           }
         }
 
+        // Zero-quota YouTube & Google Search/Launch commands
+        if (/^youtube(?:'?(?:u|ı))?\s*(?:aç|gir)$/i.test(low)) {
+          const url = "https://www.youtube.com";
+          window.open(url, "_blank", "noopener,noreferrer");
+          addMessage("jarvis", "YouTube açılıyor efendim.", { label: "YouTube'u Aç", url });
+          return;
+        }
+        const ytMatch = cmdText.match(/^(?:youtube(?:'?(?:da|de|ta|te))?\s*(?:ara|aç|bul|izle|dinle)?[:\s]+)(.+)$/i)
+          || cmdText.match(/^(.+?)\s+(?:youtube(?:'?(?:da|de))?\s*(?:ara|aç|bul|izle)|şarkısını aç|videosunu aç|müziğini aç)$/i);
+        if (ytMatch && ytMatch[1] && ytMatch[1].trim().length >= 2) {
+          const q = ytMatch[1].replace(/\b(ara|aç|bul|izle|dinle)\s*$/i, "").trim();
+          const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
+          window.open(url, "_blank", "noopener,noreferrer");
+          addMessage("jarvis", `YouTube'da "${q}" aranıyor efendim.`, { label: `YouTube: ${q}`, url });
+          return;
+        }
+
+        if (/^google(?:'?(?:ı|i|u))?\s*(?:aç|gir)$/i.test(low)) {
+          const url = "https://www.google.com";
+          window.open(url, "_blank", "noopener,noreferrer");
+          addMessage("jarvis", "Google açılıyor efendim.", { label: "Google'ı Aç", url });
+          return;
+        }
+        const gMatch = cmdText.match(/^(?:google(?:'?(?:da|de))?\s*(?:ara|bul|bak|araştır)?[:\s]+)(.+)$/i)
+          || cmdText.match(/^(.+?)\s+google(?:'?(?:da|de))?\s*(?:ara|bul|bak|araştır)$/i);
+        if (gMatch && gMatch[1] && gMatch[1].trim().length >= 2) {
+          const q = gMatch[1].replace(/\b(ara|bul|bak|araştır)\s*$/i, "").trim();
+          const url = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+          window.open(url, "_blank", "noopener,noreferrer");
+          addMessage("jarvis", `Google'da "${q}" aranıyor efendim.`, { label: `Google: ${q}`, url });
+          return;
+        }
+
         // Async commands (Weather / Translate / Gemini / Wikipedia)
         setBusy(true);
         try {
+          // Weather for any city (clean trailing question words)
           const weatherCityMatch = cmdText.match(/(?:hava durumu|hava)\s+([a-zA-ZçğıöşüÇĞİÖŞÜ\s]+)/i);
           if (weatherCityMatch) {
             const rawCity = weatherCityMatch[1]
@@ -2083,6 +2159,7 @@
             return;
           }
 
+          // Translate
           const trMatch = cmdText.match(/(?:çevir|translate|ingilizcesi|türkçesi)[:\s]+(.+)/i);
           if (trMatch) {
             const rawText = trMatch[1].trim();
@@ -2099,8 +2176,18 @@
             }
           }
 
+          // Gemini API (with real error feedback!)
           if (state.apiKey) {
-            const gRes = await askGemini(cmdText);
+            let gRes = await askGemini(cmdText);
+            if (!gRes.ok && /404/.test(gRes.error || "")) {
+              const avail = await fetchAvailableModels(state.apiKey);
+              if (avail.ok && avail.models.length) {
+                state.model = avail.models[0];
+                saveStorage(STORAGE_KEYS.model, state.model);
+                populateModelSelect(avail.models, state.model);
+                gRes = await askGemini(cmdText, state.apiKey, state.model);
+              }
+            }
             if (gRes.ok) {
               addMessage("jarvis", gRes.text);
               return;
@@ -2109,6 +2196,7 @@
             addMessage("jarvis", `⚠️ Gemini bağlantısında sorun oluştu: ${gRes.error}\nYine de Vikipedi'den kontrol ediyorum...`);
           }
 
+          // Live Wikipedia TR -> EN
           const wikiTr = await searchWikipedia(cmdText, "tr");
           if (wikiTr) {
             addMessage("jarvis", `📚 ${wikiTr.title} (Vikipedi):\n${wikiTr.text}`);
@@ -2147,10 +2235,41 @@
             "network": "Ses tanıma için ağ hatası oluştu.",
             "aborted": "Dinleme durduruldu."
           };
+          if (e.error === "not-allowed" && state.handsFree) toggleHandsFree();
           showToast(map[e.error] || `Mikrofon hatası: ${e.error}`);
         };
-        r.onend = () => { state.listening = false; syncMicButtons(); syncStatusLabel(); };
+        r.onend = () => {
+          state.listening = false; syncMicButtons(); syncStatusLabel();
+          if (state.handsFree && !state.speaking && !state.busy) {
+            setTimeout(() => { if (state.handsFree && !state.speaking && !state.busy && !state.listening) startListeningSafe(); }, 350);
+          }
+        };
         return r;
+      }
+      function startListeningSafe() {
+        if (!recognition) recognition = setupSpeechRecognition();
+        if (!recognition) return;
+        try { if (!state.listening) recognition.start(); } catch (e) {}
+      }
+      function toggleHandsFree() {
+        getAudioCtx();
+        if (!recognition) recognition = setupSpeechRecognition();
+        if (!recognition) { showToast("Tarayıcınız sesli sohbet desteklemiyor."); return; }
+        state.handsFree = !state.handsFree;
+        els.handsFreeBtn.classList.toggle("hud-btn-solid", state.handsFree);
+        els.handsFreeBtn.classList.toggle("hud-btn", !state.handsFree);
+        els.handsFreeDot.classList.toggle("bg-emerald-400", state.handsFree);
+        els.handsFreeDot.classList.toggle("animate-pulse", state.handsFree);
+        els.handsFreeDot.classList.toggle("bg-slate-400", !state.handsFree);
+        els.handsFreeLabel.textContent = state.handsFree ? "CANLI AÇIK" : "CANLI";
+        if (state.handsFree) {
+          showToast("Eller serbest canlı sohbet açıldı.");
+          if (!state.speaking && !state.listening) startListeningSafe();
+        } else {
+          showToast("Canlı sohbet kapatıldı.");
+          try { if (state.listening) recognition.stop(); } catch (e) {}
+        }
+        syncStatusLabel();
       }
       function toggleMic() {
         getAudioCtx();
@@ -2169,6 +2288,7 @@
       document.querySelectorAll(".holo-mode-btn").forEach((b) => b.addEventListener("click", () => { getAudioCtx(); setHoloMode(b.getAttribute("data-holo-mode")); }));
       document.querySelectorAll(".life-tab-btn").forEach((b) => b.addEventListener("click", () => { playTone(650, 0.04); switchLifeTab(b.getAttribute("data-life-tab")); }));
 
+      // Hologram tilt & touch cleanup
       els.reactor.addEventListener("mousemove", (e) => updatePointerTilt(e, els.reactor));
       els.reactor.addEventListener("touchmove", (e) => { e.preventDefault(); updatePointerTilt(e, els.reactor); }, { passive: false });
       els.reactor.addEventListener("mouseleave", resetPointerTilt);
@@ -2185,6 +2305,7 @@
       els.holoModalCanvas.addEventListener("touchend", resetPointerTilt);
       els.holoModalCanvas.addEventListener("touchcancel", resetPointerTilt);
 
+      // Modals (Backdrop + Escape)
       els.fullscreenHoloBtn.addEventListener("click", () => {
         getAudioCtx(); state.modalOpen = true; openModal(els.holoModal); playTone(760, 0.1);
       });
@@ -2210,11 +2331,20 @@
 
       els.testAiKeyBtn.addEventListener("click", async () => {
         const key = els.geminiKeyInput.value.trim();
-        const model = els.geminiModelSelect.value;
+        let model = els.geminiModelSelect.value;
         if (!key) { els.aiTestStatus.textContent = "Önce bir API anahtarı girin."; return; }
         els.aiTestStatus.textContent = "Bağlantı test ediliyor...";
         els.testAiKeyBtn.disabled = true;
-        const res = await askGemini("Sadece 'Bağlantı başarılı' yaz.", key, model);
+        let res = await askGemini("Sadece 'Bağlantı başarılı' yaz.", key, model);
+        if (!res.ok && /404/.test(res.error || "")) {
+          els.aiTestStatus.textContent = "Aktif modeller otomatik aranıyor...";
+          const avail = await fetchAvailableModels(key);
+          if (avail.ok && avail.models.length) {
+            populateModelSelect(avail.models);
+            model = els.geminiModelSelect.value;
+            res = await askGemini("Sadece 'Bağlantı başarılı' yaz.", key, model);
+          }
+        }
         els.testAiKeyBtn.disabled = false;
         els.aiTestStatus.textContent = res.ok ? `✓ Başarılı (${model})` : `✗ ${res.error}`;
       });
@@ -2240,6 +2370,7 @@
 
       els.modalMicBtn.addEventListener("click", toggleMic);
       els.micBtn.addEventListener("click", toggleMic);
+      els.handsFreeBtn.addEventListener("click", toggleHandsFree);
       els.clearChatBtn.addEventListener("click", () => {
         state.messages = [];
         addMessage("jarvis", "JARVIS komut akışı temizlendi efendim.");
@@ -2271,6 +2402,7 @@
       els.timerResetBtn.addEventListener("click", () => { setTimer(0); playTone(400, 0.05); });
       document.querySelectorAll(".mode-btn").forEach((b) => b.addEventListener("click", () => { getAudioCtx(); setMode(b.getAttribute("data-mode-btn")); }));
 
+      // Tasks & Notes
       els.taskForm.addEventListener("submit", (e) => { e.preventDefault(); if (addTask(els.taskInput.value)) els.taskInput.value = ""; });
       els.clearDoneTasksBtn.addEventListener("click", () => {
         const before = state.tasks.length;
@@ -2301,6 +2433,7 @@
         state.notes = state.notes.filter((x) => x.id !== id); saveStorage(STORAGE_KEYS.notes, state.notes); renderNotes();
       });
 
+      // Budget
       els.budgetForm.addEventListener("submit", (e) => {
         e.preventDefault();
         if (addBudget(els.budgetLabel.value, els.budgetAmount.value, els.budgetType.value)) {
@@ -2321,6 +2454,7 @@
         els.kdvResult.textContent = `KDV: ${fmtCurrency(v * 0.2)} | Toplam: ${fmtCurrency(v * 1.2)}`;
       });
 
+      // Health
       els.bmiCalcBtn.addEventListener("click", () => {
         const r = analyzeBmi(els.bmiHeight.value, els.bmiWeight.value);
         if (!r) { els.bmiResult.textContent = "Lütfen geçerli boy (cm) ve kilo (kg) girin."; return; }
@@ -2331,6 +2465,7 @@
         else { state.breathRunning = true; els.breathToggleBtn.textContent = "DURDUR"; runBreathCycle(); }
       });
 
+      // Tools
       els.convBtn.addEventListener("click", () => {
         const res = convertUnit(els.convVal.value, els.convType.value);
         els.convResult.textContent = res || "Geçerli değer girin";
@@ -2343,6 +2478,7 @@
         els.decisionResult.textContent = opts.length >= 2 ? `Seçim: ${opts[Math.floor(Math.random() * opts.length)]}` : "En az 2 seçenek yazın";
       });
 
+      // ResizeObserver for crisp canvases
       if (window.ResizeObserver) {
         const ro = new ResizeObserver(() => {
           drawTelemetry();
@@ -2354,11 +2490,12 @@
         ro.observe(els.holoModalStage);
       }
 
+      // Init
       state.tasks = loadStorage(STORAGE_KEYS.tasks, [{ id: "seed-1", text: "JARVIS modüllerini dene", done: false }], true);
       state.notes = loadStorage(STORAGE_KEYS.notes, [{ id: "seed-n1", text: "Fikirlerin burada saklanır." }], true);
       state.budget = loadStorage(STORAGE_KEYS.budget, [], true);
       state.apiKey = loadApiKey();
-      state.model = loadStorage(STORAGE_KEYS.model, "gemini-2.0-flash");
+      state.model = loadStorage(STORAGE_KEYS.model, "gemini-2.5-flash");
       state.persistKey = Boolean(loadStorage(STORAGE_KEYS.persistKey, false));
       updateAiBadge();
       setMode(loadStorage(STORAGE_KEYS.mode, "normal"));
@@ -2381,3 +2518,4 @@
   </script>
 </body>
 </html>
+
