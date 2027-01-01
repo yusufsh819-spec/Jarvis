@@ -2036,3 +2036,348 @@
             "Bir yapay zeka kafeye girmiş ve 'Bana bir fincan sıfır-bir' demiş."
           ];
           addMessage("jarvis", jokes[Math.floor(Math.random() * jokes.length)]); 
+ return;
+        }
+        if (/(sistem durum|tanılama|durum rapor)/.test(low)) {
+          addMessage("jarvis", `JARVIS v4.0 tüm modüller nominal. Simüle İşlemci: ${els.cpuStat.textContent}, Bellek: ${els.memStat.textContent}, Görev: ${state.tasks.length}, Not: ${state.notes.length}, Bütçe Kaydı: ${state.budget.length}.`); return;
+        }
+
+        // Percentage math
+        const pctMatch = low.match(/([\d.,]+)(?:'?\s*(?:in|ın|un|ün))?\s*yüzde\s*([\d.,]+)/);
+        if (pctMatch) {
+          const a = parseTrNumber(pctMatch[1]), b = parseTrNumber(pctMatch[2]);
+          if (Number.isFinite(a) && Number.isFinite(b)) {
+            addMessage("jarvis", `${a.toLocaleString("tr-TR")}'in %${b.toLocaleString("tr-TR")}'i = ${(a * b / 100).toLocaleString("tr-TR", { maximumFractionDigits: 2 })}`);
+            return;
+          }
+        }
+
+        // Safe Math parser
+        const calcStripped = cmdText.replace(/^(hesapla|kaç eder|sonuç)[:\s]*/i, "").trim();
+        if (/[+\-*/%^]/.test(calcStripped)) {
+          const maybeMath = safeEvalMath(calcStripped);
+          if (maybeMath !== null) {
+            addMessage("jarvis", `Sonuç: ${maybeMath.toLocaleString("tr-TR", { maximumFractionDigits: 4 })}`);
+            return;
+          }
+        }
+
+        // Async commands (Weather / Translate / Gemini / Wikipedia)
+        setBusy(true);
+        try {
+          const weatherCityMatch = cmdText.match(/(?:hava durumu|hava)\s+([a-zA-ZçğıöşüÇĞİÖŞÜ\s]+)/i);
+          if (weatherCityMatch) {
+            const rawCity = weatherCityMatch[1]
+              .replace(/\b(bugün|yarın|nasıl|nedir|kaç|derece|iyi|mi|mı|olacak|şimdi)\b/gi, "")
+              .replace(/[?!.,]/g, "")
+              .trim();
+            if (rawCity.length >= 2) {
+              const w = await fetchWeather(rawCity);
+              addMessage("jarvis", w ? `${w.city} için hava ${w.temp}°C ve ${w.desc.toLocaleLowerCase("tr-TR")}.` : `"${rawCity}" için hava durumu alınamadı.`);
+              return;
+            }
+          }
+          if (/(hava durumu|hava nasıl|sıcaklık)/.test(low)) {
+            const w = await fetchWeather(state.weather.city);
+            addMessage("jarvis", w ? `${w.city}'da hava ${w.temp}°C ve ${w.desc.toLocaleLowerCase("tr-TR")}.` : "Hava verisine şu an ulaşılamıyor.");
+            return;
+          }
+
+          const trMatch = cmdText.match(/(?:çevir|translate|ingilizcesi|türkçesi)[:\s]+(.+)/i);
+          if (trMatch) {
+            const rawText = trMatch[1].trim();
+            const lowText = rawText.toLocaleLowerCase("tr-TR");
+            if (MINI_DICT[lowText]) {
+              addMessage("jarvis", `Çeviri: "${rawText}" → "${MINI_DICT[lowText]}"`);
+              return;
+            }
+            const toTr = /türkçesi/i.test(cmdText);
+            const liveTr = await translateLive(rawText, toTr ? "en|tr" : "tr|en");
+            if (liveTr) {
+              addMessage("jarvis", `Çeviri (${toTr ? "EN→TR" : "TR→EN"}): "${rawText}" → "${liveTr}"`);
+              return;
+            }
+          }
+
+          if (state.apiKey) {
+            const gRes = await askGemini(cmdText);
+            if (gRes.ok) {
+              addMessage("jarvis", gRes.text);
+              return;
+            }
+            showToast(gRes.error);
+            addMessage("jarvis", `⚠️ Gemini bağlantısında sorun oluştu: ${gRes.error}\nYine de Vikipedi'den kontrol ediyorum...`);
+          }
+
+          const wikiTr = await searchWikipedia(cmdText, "tr");
+          if (wikiTr) {
+            addMessage("jarvis", `📚 ${wikiTr.title} (Vikipedi):\n${wikiTr.text}`);
+            return;
+          }
+          const wikiEn = await searchWikipedia(cmdText, "en");
+          if (wikiEn) {
+            addMessage("jarvis", `📚 ${wikiEn.title} (Wikipedia EN):\n${wikiEn.text}`);
+            return;
+          }
+
+          addMessage("jarvis", `"${cmdText}" hakkında canlı bilgi kaynağında doğrudan bir sonuç bulamadım. Sohbet, kod yazma ve her konuda yanıt için sağ üstteki ⚙️ Ayarlar'dan kendi Gemini API anahtarınızı bağlayabilirsiniz.`);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      // Speech Recognition
+      let recognition = null;
+      function syncMicButtons() {
+        els.micLabel.textContent = state.listening ? "DİNLENİYOR..." : "SESLİ KOMUT";
+        els.modalMicBtn.textContent = state.listening ? "⏹️ DURDUR" : "🎙️ KONUŞ";
+      }
+      function setupSpeechRecognition() {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) return null;
+        const r = new SR();
+        r.lang = "tr-TR"; r.continuous = false; r.interimResults = false;
+        r.onstart = () => { state.listening = true; syncMicButtons(); syncStatusLabel(); playTone(540, 0.08); };
+        r.onresult = (e) => { const t = e.results?.[0]?.[0]?.transcript; if (t) processCommand(t); };
+        r.onerror = (e) => {
+          state.listening = false; syncMicButtons(); syncStatusLabel();
+          const map = {
+            "not-allowed": "Mikrofon izni reddedildi.",
+            "no-speech": "Ses algılanamadı, tekrar deneyin.",
+            "network": "Ses tanıma için ağ hatası oluştu.",
+            "aborted": "Dinleme durduruldu."
+          };
+          showToast(map[e.error] || `Mikrofon hatası: ${e.error}`);
+        };
+        r.onend = () => { state.listening = false; syncMicButtons(); syncStatusLabel(); };
+        return r;
+      }
+      function toggleMic() {
+        getAudioCtx();
+        if (!recognition) recognition = setupSpeechRecognition();
+        if (!recognition) { showToast("Tarayıcınız sesli komut desteklemiyor."); return; }
+        try { if (state.listening) recognition.stop(); else recognition.start(); } catch (e) {}
+      }
+
+      // Event Listeners
+      els.cmdForm.addEventListener("submit", (e) => {
+        e.preventDefault(); getAudioCtx();
+        const v = els.cmdInput.value; els.cmdInput.value = "";
+        processCommand(v);
+      });
+      document.querySelectorAll(".quick-chip").forEach((c) => c.addEventListener("click", () => { getAudioCtx(); processCommand(c.textContent); }));
+      document.querySelectorAll(".holo-mode-btn").forEach((b) => b.addEventListener("click", () => { getAudioCtx(); setHoloMode(b.getAttribute("data-holo-mode")); }));
+      document.querySelectorAll(".life-tab-btn").forEach((b) => b.addEventListener("click", () => { playTone(650, 0.04); switchLifeTab(b.getAttribute("data-life-tab")); }));
+
+      els.reactor.addEventListener("mousemove", (e) => updatePointerTilt(e, els.reactor));
+      els.reactor.addEventListener("touchmove", (e) => { e.preventDefault(); updatePointerTilt(e, els.reactor); }, { passive: false });
+      els.reactor.addEventListener("mouseleave", resetPointerTilt);
+      els.reactor.addEventListener("touchend", resetPointerTilt);
+      els.reactor.addEventListener("touchcancel", resetPointerTilt);
+      els.reactor.addEventListener("click", toggleMic);
+      els.reactor.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleMic(); }
+      });
+
+      els.holoModalCanvas.addEventListener("mousemove", (e) => updatePointerTilt(e, els.holoModalCanvas));
+      els.holoModalCanvas.addEventListener("touchmove", (e) => { e.preventDefault(); updatePointerTilt(e, els.holoModalCanvas); }, { passive: false });
+      els.holoModalCanvas.addEventListener("mouseleave", resetPointerTilt);
+      els.holoModalCanvas.addEventListener("touchend", resetPointerTilt);
+      els.holoModalCanvas.addEventListener("touchcancel", resetPointerTilt);
+
+      els.fullscreenHoloBtn.addEventListener("click", () => {
+        getAudioCtx(); state.modalOpen = true; openModal(els.holoModal); playTone(760, 0.1);
+      });
+      els.closeHoloModalBtn.addEventListener("click", () => { closeHoloModal(); playTone(460, 0.08); });
+      els.holoModal.addEventListener("click", (e) => { if (e.target === els.holoModal) closeHoloModal(); });
+
+      els.openAiSettingsBtn.addEventListener("click", () => {
+        els.geminiKeyInput.value = state.apiKey;
+        els.geminiModelSelect.value = state.model;
+        els.persistKeyCheckbox.checked = state.persistKey;
+        els.aiTestStatus.textContent = "";
+        openModal(els.aiSettingsModal);
+      });
+      els.closeAiSettingsBtn.addEventListener("click", closeAiModal);
+      els.aiSettingsModal.addEventListener("click", (e) => { if (e.target === els.aiSettingsModal) closeAiModal(); });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          if (state.modalOpen) closeHoloModal();
+          if (!els.aiSettingsModal.classList.contains("hidden")) closeAiModal();
+        }
+      });
+
+      els.testAiKeyBtn.addEventListener("click", async () => {
+        const key = els.geminiKeyInput.value.trim();
+        const model = els.geminiModelSelect.value;
+        if (!key) { els.aiTestStatus.textContent = "Önce bir API anahtarı girin."; return; }
+        els.aiTestStatus.textContent = "Bağlantı test ediliyor...";
+        els.testAiKeyBtn.disabled = true;
+        const res = await askGemini("Sadece 'Bağlantı başarılı' yaz.", key, model);
+        els.testAiKeyBtn.disabled = false;
+        els.aiTestStatus.textContent = res.ok ? `✓ Başarılı (${model})` : `✗ ${res.error}`;
+      });
+
+      els.saveAiKeyBtn.addEventListener("click", () => {
+        const key = els.geminiKeyInput.value.trim();
+        const model = els.geminiModelSelect.value;
+        const persist = els.persistKeyCheckbox.checked;
+        state.apiKey = key;
+        state.model = model;
+        state.persistKey = persist;
+        saveApiKey(key, persist);
+        saveStorage(STORAGE_KEYS.model, model);
+        updateAiBadge();
+        closeAiModal();
+        showToast(key ? "Gemini ayarları kaydedildi." : "API anahtarı temizlendi.");
+      });
+      els.clearAiKeyBtn.addEventListener("click", () => {
+        state.apiKey = ""; els.geminiKeyInput.value = ""; els.aiTestStatus.textContent = "";
+        saveApiKey("", state.persistKey); updateAiBadge();
+        showToast("API anahtarı kaldırıldı.");
+      });
+
+      els.modalMicBtn.addEventListener("click", toggleMic);
+      els.micBtn.addEventListener("click", toggleMic);
+      els.clearChatBtn.addEventListener("click", () => {
+        state.messages = [];
+        addMessage("jarvis", "JARVIS komut akışı temizlendi efendim.");
+      });
+
+      els.toggleVoiceOut.addEventListener("click", () => {
+        state.voiceOut = !state.voiceOut;
+        els.voiceOutIcon.textContent = state.voiceOut ? "🔊" : "🔇";
+        els.voiceOutLabel.textContent = state.voiceOut ? "SES AÇIK" : "SES KAPALI";
+        if (!state.voiceOut && "speechSynthesis" in window) window.speechSynthesis.cancel();
+      });
+      els.toggleSfx.addEventListener("click", () => {
+        state.sfx = !state.sfx;
+        els.sfxIcon.textContent = state.sfx ? "🎵" : "🔕";
+        els.sfxLabel.textContent = state.sfx ? "EFEKT" : "SESSİZ";
+      });
+
+      els.refreshWeatherBtn.addEventListener("click", () => { playTone(660, 0.05); fetchWeather(state.weather.city); });
+      document.querySelectorAll(".timer-preset").forEach((b) => b.addEventListener("click", () => { setTimer(parseInt(b.getAttribute("data-timer"), 10)); playTone(600, 0.05); }));
+      els.customTimerForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const mins = parseTrNumber(els.customTimerInput.value);
+        if (!Number.isFinite(mins) || mins <= 0 || mins > 360) { showToast("1–360 dk arası geçerli bir süre girin."); return; }
+        setTimer(Math.round(mins * 60));
+        els.customTimerInput.value = "";
+        playTone(620, 0.05);
+      });
+      els.timerToggleBtn.addEventListener("click", () => { getAudioCtx(); toggleTimer(); });
+      els.timerResetBtn.addEventListener("click", () => { setTimer(0); playTone(400, 0.05); });
+      document.querySelectorAll(".mode-btn").forEach((b) => b.addEventListener("click", () => { getAudioCtx(); setMode(b.getAttribute("data-mode-btn")); }));
+
+      els.taskForm.addEventListener("submit", (e) => { e.preventDefault(); if (addTask(els.taskInput.value)) els.taskInput.value = ""; });
+      els.clearDoneTasksBtn.addEventListener("click", () => {
+        const before = state.tasks.length;
+        state.tasks = state.tasks.filter((t) => !t.done);
+        saveStorage(STORAGE_KEYS.tasks, state.tasks);
+        renderTasks();
+        showToast(before !== state.tasks.length ? "Tamamlanan görevler temizlendi." : "Tamamlanan görev yok.");
+      });
+      els.taskList.addEventListener("change", (e) => {
+        const id = e.target.getAttribute("data-task-toggle"); if (!id) return;
+        const t = state.tasks.find((x) => x.id === id);
+        if (t) { t.done = e.target.checked; saveStorage(STORAGE_KEYS.tasks, state.tasks); renderTasks(); }
+      });
+      els.taskList.addEventListener("click", (e) => {
+        const id = e.target.getAttribute("data-task-del"); if (!id) return;
+        state.tasks = state.tasks.filter((x) => x.id !== id); saveStorage(STORAGE_KEYS.tasks, state.tasks); renderTasks();
+      });
+
+      els.noteForm.addEventListener("submit", (e) => { e.preventDefault(); if (addNote(els.noteInput.value)) els.noteInput.value = ""; });
+      els.noteList.addEventListener("click", (e) => {
+        const copyId = e.target.getAttribute("data-note-copy");
+        if (copyId) {
+          const n = state.notes.find((x) => x.id === copyId);
+          if (n) copyText(n.text);
+          return;
+        }
+        const id = e.target.getAttribute("data-note-del"); if (!id) return;
+        state.notes = state.notes.filter((x) => x.id !== id); saveStorage(STORAGE_KEYS.notes, state.notes); renderNotes();
+      });
+
+      els.budgetForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        if (addBudget(els.budgetLabel.value, els.budgetAmount.value, els.budgetType.value)) {
+          els.budgetLabel.value = ""; els.budgetAmount.value = "";
+        }
+      });
+      els.budgetList.addEventListener("click", (e) => {
+        const id = e.target.getAttribute("data-budget-del"); if (!id) return;
+        state.budget = state.budget.filter((x) => x.id !== id); saveStorage(STORAGE_KEYS.budget, state.budget); renderBudget();
+      });
+      els.clearBudgetBtn.addEventListener("click", () => {
+        if (!state.budget.length) { showToast("Silinecek kayıt yok."); return; }
+        state.budget = []; saveStorage(STORAGE_KEYS.budget, state.budget); renderBudget(); showToast("Bütçe kayıtları temizlendi.");
+      });
+      els.kdvCalcBtn.addEventListener("click", () => {
+        const v = parseTrNumber(els.kdvInput.value);
+        if (!Number.isFinite(v) || v < 0) { els.kdvResult.textContent = "Geçerli tutar girin."; return; }
+        els.kdvResult.textContent = `KDV: ${fmtCurrency(v * 0.2)} | Toplam: ${fmtCurrency(v * 1.2)}`;
+      });
+
+      els.bmiCalcBtn.addEventListener("click", () => {
+        const r = analyzeBmi(els.bmiHeight.value, els.bmiWeight.value);
+        if (!r) { els.bmiResult.textContent = "Lütfen geçerli boy (cm) ve kilo (kg) girin."; return; }
+        els.bmiResult.innerHTML = `VKİ: <strong class="hud-text">${r.bmi}</strong> (${r.cat})<br/>Günlük Su Önerisi: <strong class="hud-text">${r.waterL} L</strong>`;
+      });
+      els.breathToggleBtn.addEventListener("click", () => {
+        if (state.breathRunning) stopBreath();
+        else { state.breathRunning = true; els.breathToggleBtn.textContent = "DURDUR"; runBreathCycle(); }
+      });
+
+      els.convBtn.addEventListener("click", () => {
+        const res = convertUnit(els.convVal.value, els.convType.value);
+        els.convResult.textContent = res || "Geçerli değer girin";
+      });
+      els.pwdLenRange.addEventListener("input", () => { els.pwdLenLabel.textContent = els.pwdLenRange.value; });
+      els.pwdGenBtn.addEventListener("click", () => { els.pwdOutput.value = generatePassword(els.pwdLenRange.value); playTone(780, 0.05); });
+      els.pwdCopyBtn.addEventListener("click", () => copyText(els.pwdOutput.value));
+      els.decisionBtn.addEventListener("click", () => {
+        const opts = splitDecisionOptions(els.decisionInput.value);
+        els.decisionResult.textContent = opts.length >= 2 ? `Seçim: ${opts[Math.floor(Math.random() * opts.length)]}` : "En az 2 seçenek yazın";
+      });
+
+      if (window.ResizeObserver) {
+        const ro = new ResizeObserver(() => {
+          drawTelemetry();
+          if (state.modalOpen) drawHologramToCanvas(els.holoModalCanvas, true);
+          else drawHologramToCanvas(els.holoCanvas, false);
+        });
+        ro.observe(els.telemetryContainer);
+        ro.observe(els.reactor);
+        ro.observe(els.holoModalStage);
+      }
+
+      state.tasks = loadStorage(STORAGE_KEYS.tasks, [{ id: "seed-1", text: "JARVIS modüllerini dene", done: false }], true);
+      state.notes = loadStorage(STORAGE_KEYS.notes, [{ id: "seed-n1", text: "Fikirlerin burada saklanır." }], true);
+      state.budget = loadStorage(STORAGE_KEYS.budget, [], true);
+      state.apiKey = loadApiKey();
+      state.model = loadStorage(STORAGE_KEYS.model, "gemini-2.0-flash");
+      state.persistKey = Boolean(loadStorage(STORAGE_KEYS.persistKey, false));
+      updateAiBadge();
+      setMode(loadStorage(STORAGE_KEYS.mode, "normal"));
+      setHoloMode(loadStorage(STORAGE_KEYS.holoMode, "sphere"));
+      renderTasks(); renderNotes(); renderBudget(); renderTimer();
+      updateClock(); setInterval(updateClock, 1000);
+      tickTelemetry(); setInterval(tickTelemetry, 1400);
+      fetchWeather("Şanlıurfa");
+      if ("speechSynthesis" in window) { try { window.speechSynthesis.getVoices(); } catch (e) {} }
+      startLoop();
+
+      state.messages.push({
+        id: "init",
+        sender: "jarvis",
+        text: "Merhaba efendim. JARVIS v4.0 çevrimiçi! Tüm araçlar, canlı Vikipedi araştırması ve çeviri anahtarsız çalışır. Açık uçlu sohbet için ⚙️ düğmesinden kendi Gemini API anahtarınızı bağlayabilirsiniz.",
+        time: new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })
+      });
+      renderChat();
+    })();
+  </script>
+</body>
+</html>
